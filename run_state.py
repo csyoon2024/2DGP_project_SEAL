@@ -40,6 +40,9 @@ class RunState:
     skills: list = field(default_factory=list)  # 고른 Skill들, 고른 순서대로
     records: list = field(default_factory=list)  # 지난 전투들의 BattleRecord
     battles_cleared: int = 0
+    # 보스별로 전투가 끝났을 때 부서져 있던 부위 이름 (boss_id → tuple).
+    #   재봉인 구간(ReSealScene)에서 보스 1·2가 그 상태 그대로 다시 나온다
+    broken_parts: dict = field(default_factory=dict)
 
     def skill_choices(self, rng=None):
         """아직 없는 기술 중 SKILL_CHOICE_COUNT개. 남은 게 모자라면 전체에서 뽑는다."""
@@ -60,6 +63,12 @@ class RunState:
     def record_battle(self, record):
         self.records.append(record)
         self.battles_cleared += 1
+
+    def record_broken_parts(self, boss_id, names):
+        self.broken_parts[boss_id] = tuple(names)
+
+    def broken_parts_of(self, boss_id):
+        return self.broken_parts.get(boss_id, ())
 
     def add_skill(self, skill):
         self.skills.append(skill)

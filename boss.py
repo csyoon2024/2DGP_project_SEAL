@@ -338,6 +338,16 @@ class BossController:
     def part_total(self, name):
         return dict((n, d) for n, _, _, d in self.parts)[name]
 
+    def broken_part_names(self):
+        """지금 부서져 있는 부위 이름 (정의 순서)."""
+        return [name for name, _, _, durability in self.parts if durability is not None and self.part_broken(name)]
+
+    def restore_broken_parts(self, names):
+        """이전 전투에서 부서진 부위를 부서진 상태로 되돌린다 (보상·연출·연쇄 없이 상태만)."""
+        for name in names:
+            if name in self.part_durability:
+                self.part_durability[name] = 0
+
     def part_broken(self, name):
         return name in self.part_durability and self.part_durability[name] <= 0
 

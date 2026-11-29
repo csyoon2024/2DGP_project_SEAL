@@ -1648,6 +1648,8 @@ class ArenaScene:
 
         record = self.battle_record()
         self.run_state.record_battle(record)
+        # 부서진 채로 끝난 부위를 기억해 둔다 (재봉인 구간에서 그대로 이어진다)
+        self.run_state.record_broken_parts(self.boss_id, self.boss.broken_part_names())
         self.battle_finished = True  # 한 번만 전환한다
         if self.run_state.is_final_boss(self.boss_id):
             # 최종 보스 — 추격 없이 엔딩
