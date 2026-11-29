@@ -1462,6 +1462,10 @@ class ArenaScene:
         self.chain_shards = []
         # 보스 3 재생 연출 남은 시간 (팔 이름 → 초)
         self.regen_fx = {}
+        # 보스 스프라이트 크기·불투명도 배율 (그리기 전용). 단독 전투는 1 / 255 그대로,
+        #   재봉인 구간은 두 보스가 나란히 서도록 줄이고, 다시 봉인될 때 흐리게 지운다
+        self.boss_draw_scale = 1.0
+        self.boss_draw_alpha = 255
 
     def enter(self):
         # 스프라이트를 전투 시작 때 미리 읽는다. 첫 프레임에 읽으면 약 75ms 끊긴다
@@ -2257,8 +2261,32 @@ class ArenaScene:
         draw_room(with_floor=False)
         draw_pillars(with_floor=False)
         draw_back_fog()
-        draw_boss_backlight(self.boss_awaken_visual())
+        self.draw_boss_backdrop()
         draw_pedestal()
+        self.draw_boss()
+
+        draw_lane("platform_1", "front_lane", "front_edge", 8)
+        draw_lane("platform_2", "rear_lane", "rear_edge", 10)
+
+        self.draw_boss_status()
+        self.draw_seal_gauge()
+        self.draw_boss_attacks()
+        self.draw_impact_flash()
+        self.draw_chain_shards()
+        self.draw_player_layer()
+
+    def draw_boss_backdrop(self):
+        """보스 뒤 역광 (보스마다 하나). 재봉인 구간은 두 보스 자리에 그린다."""
+        draw_boss_backlight(self.boss_awaken_visual())
+
+    def draw_boss_attacks(self):
+        """지금 보스의 예고·유도탄·공격 연출. 재봉인 구간은 보스마다 부른다."""
+        self.draw_boss_telegraph()
+        self.draw_homing_projectile()
+        self.draw_active_boss_effects()
+
+    def draw_boss(self):
+        """지금 보스(self.boss) 한 마리 — 스프라이트, 장갑, 조준 표시."""
         boss_pose = "idle"
         if self.boss.current_pattern is not None:
             boss_pose = PATTERNS[self.boss.current_pattern]["pose"]
@@ -2315,17 +2343,9 @@ class ArenaScene:
             self.draw_armor()
         self.draw_aim_marker()
 
-        draw_lane("platform_1", "front_lane", "front_edge", 8)
-        draw_lane("platform_2", "rear_lane", "rear_edge", 10)
-
-        self.draw_boss_status()
-        self.draw_seal_gauge()
-        self.draw_boss_telegraph()
-        self.draw_homing_projectile()
-        self.draw_active_boss_effects()
-        self.draw_impact_flash()
-        self.draw_chain_shards()
-
+    def draw_player_layer(self):
+        """플레이어·기세·체력·디버그 표시, 그리고 흔들림을 되돌리고 화면 덮개."""
+        global DRAW_OFFSET_X, DRAW_OFFSET_Y
         lane = LANES[self.player_lane]
         player_scale = lane["scale"]
         player_elevation = lane["elevation"]
@@ -2751,6 +2771,8 @@ class ArenaScene:
             boss_desired_scale(self.boss_awaken_visual(), self.boss.forward_progress)
             * BOSS_VISIBLE_HEIGHT / BOSS_SPRITE_BODY_HEIGHT * view_zoom
         )
+        if self.boss_draw_scale != 1.0:
+            desired *= self.boss_draw_scale
         # 칸 맨 위(머리 위로 든 팔)까지 천장 아래에 들어오게
         ceiling = (zoom_y(BOSS_CEILING_Y) - burial_y) / foot_y
         scale = min(desired, ceiling)
@@ -2773,7 +2795,8 @@ class ArenaScene:
         if self.boss_defeated:
             tints = {name: BOSS_SPRITE_DEFEATED_RGB for name in ("body", "arm_l", "arm_r")}
         flash = self.boss_hit_timer > 0
-        layout.draw("body", color=tints.get("body"))
+        alpha = self.boss_draw_alpha
+        layout.draw("body", color=tints.get("body"), alpha=alpha)
         if flash:
             layout.draw("body", "silhouette", BOSS_SPRITE_FLASH_RGB, 170)
         core = pico(layout.core())
@@ -2788,7 +2811,7 @@ class ArenaScene:
             points = [pico(p) for p in layout.box_points(name)]
             arms[side] = points
             if name in broken:
-                layout.draw(name, color=BOSS_SPRITE_BROKEN_RGB)
+                layout.draw(name, color=BOSS_SPRITE_BROKEN_RGB, alpha=alpha)
                 remaining = self.boss.regen_remaining(name, self.boss_phase)
                 if remaining is not None and remaining <= REGEN_WARNING_SECONDS:
                     # 보스 3 재생 예고: 붉게 맥동, 재생이 가까울수록 빠르고 진하게
@@ -2808,7 +2831,7 @@ class ArenaScene:
             else:
                 draw_chain_line(*start, *anchor, scale * 1.4)
             chains[side] = (start, anchor)
-            layout.draw(name, color=tints.get(name))
+            layout.draw(name, color=tints.get(name), alpha=alpha)
             if flash:
                 layout.draw(name, "silhouette", BOSS_SPRITE_FLASH_RGB, 170)
             if regen_left is not None:
