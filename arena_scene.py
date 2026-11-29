@@ -130,6 +130,8 @@ REGEN_PULSE_RGB = (255, 40, 48)
 REGEN_SHAKE = (8, 0.20)
 # 재생 연출 길이: 땅에서 사슬이 팔까지 다시 뻗어 오르고 팔이 하얗게 번쩍인다
 REGEN_FX_TIME = 0.5
+# 재봉인 구간에서 끊김 없이 넘어온 최종 보스가 제자리에 떠오르는 시간(초). 이동안 공격하지 않는다
+FINAL_BOSS_INTRO_TIME = 1.0
 
 # 부위 파괴 연출
 PART_BREAK_SHAKE = (14, 0.30)  # 팔이 부서지는 순간 화면 흔들림 (px, 초)
@@ -1291,19 +1293,22 @@ def draw_spot_marker(lane_name, target_x, visible, progress):
     )
 
 
-def draw_chain_line(x1, y1, x2, y2, scale):
-    """사슬 한 줄 (pico 좌표). 고리를 가로·세로로 번갈아 놓는다. scale = 고리 크기 배율."""
+def draw_chain_line(x1, y1, x2, y2, scale, alpha=255):
+    """사슬 한 줄 (pico 좌표). 고리를 가로·세로로 번갈아 놓는다. scale = 고리 크기 배율.
+
+    alpha: 보스와 함께 흐려질 때 (재봉인·최종 보스 등장). 평소 255.
+    """
     length = math.hypot(x2 - x1, y2 - y1)
     count = max(2, int(length / (CHAIN_LINK_SPACING * scale)))
-    set_draw_rgb(*CHAIN_RGB, 255)
+    set_draw_rgb(*CHAIN_RGB, alpha)
     draw_thick_line(x1, y1, x2, y2, 2.2 * scale, 2.2 * scale)
     for index in range(count + 1):
         t = index / count
         x, y = x1 + (x2 - x1) * t, y1 + (y2 - y1) * t
         rx, ry = (4.2, 2.6) if index % 2 else (2.6, 4.2)
-        set_draw_rgb(*CHAIN_RGB, 255)
+        set_draw_rgb(*CHAIN_RGB, alpha)
         draw_filled_ellipse(x, y, rx * scale, ry * scale, 10)
-        set_draw_rgb(*CHAIN_HIGHLIGHT_RGB, 200)
+        set_draw_rgb(*CHAIN_HIGHLIGHT_RGB, round(200 * alpha / 255))
         draw_filled_circle(x - 0.8 * scale, y + 0.8 * scale, 1.1 * scale)
 
 
@@ -1466,6 +1471,8 @@ class ArenaScene:
         #   재봉인 구간은 두 보스가 나란히 서도록 줄이고, 다시 봉인될 때 흐리게 지운다
         self.boss_draw_scale = 1.0
         self.boss_draw_alpha = 255
+        # 보스 등장 연출 남은 시간 (재봉인 → 최종 보스 이음새에서만 쓴다. 0이면 없음)
+        self.boss_intro_timer = 0.0
 
     def enter(self):
         # 스프라이트를 전투 시작 때 미리 읽는다. 첫 프레임에 읽으면 약 75ms 끊긴다
@@ -1518,6 +1525,9 @@ class ArenaScene:
             elif event.key == pico2d.SDLK_F11:
                 # 디버그: 지금 구간을 끝낸다 (전투 → 추격 구간, 추격 → 성공)
                 self.debug_skip()
+            elif event.key == pico2d.SDLK_F12:
+                # 디버그: 재봉인 구간(보스 1·2 동시)으로 바로 간다
+                self.debug_jump_to_reseal()
             elif event.key == pico2d.SDLK_F10:
                 # 디버그: 보스 1 → 2 → 3 → 1 순서로 바꿔 처음부터
                 self.switch_boss(self.boss_id % 3 + 1)
@@ -1573,6 +1583,14 @@ class ArenaScene:
     def debug_skip(self):
         if not self.battle_finished:
             self.finish_battle()
+
+    def debug_jump_to_reseal(self):
+        if self.scene_manager is None:
+            return
+        from reseal_scene import ReSealScene
+        from run_state import RunState
+
+        self.scene_manager.change_scene(ReSealScene(self.scene_manager, self.run_state or RunState()))
 
     def switch_boss(self, boss_id):
         self.boss_id = boss_id
@@ -2030,9 +2048,23 @@ class ArenaScene:
         step = MOMENTUM_CELL_WIDTH + MOMENTUM_CELL_GAP
         return (index - (count - 1) / 2) * step
 
+    def begin_boss_intro(self, duration=FINAL_BOSS_INTRO_TIME):
+        """보스가 투명에서 서서히 나타난다. 다 나타날 때까지 첫 패턴을 미룬다."""
+        self.boss_intro_timer = duration
+        self.boss_draw_alpha = 0
+        self.boss.timer += duration * BOSS_TEST_SPEED  # 보스 시계 기준으로 늘린다
+
+    def update_boss_intro(self, fixed_delta):
+        if self.boss_intro_timer <= 0:
+            return
+        self.boss_intro_timer = max(0.0, self.boss_intro_timer - fixed_delta)
+        t = 1.0 - self.boss_intro_timer / FINAL_BOSS_INTRO_TIME
+        self.boss_draw_alpha = round(255 * t * t * (3.0 - 2.0 * t))
+
     def update(self, fixed_delta):
         self.update_camera(fixed_delta)
         self.update_momentum_fx(fixed_delta)
+        self.update_boss_intro(fixed_delta)
         if self.boss_defeated:
             self.game_end_elapsed += fixed_delta
             if (
@@ -2831,9 +2863,9 @@ class ArenaScene:
                 # 재생 순간: 땅에서 사슬이 팔까지 다시 뻗어 오른다 (감기는 연출)
                 grow = 1.0 - regen_left / REGEN_FX_TIME
                 reach = (anchor[0] + (start[0] - anchor[0]) * grow, anchor[1] + (start[1] - anchor[1]) * grow)
-                draw_chain_line(*reach, *anchor, scale * 1.4)
+                draw_chain_line(*reach, *anchor, scale * 1.4, alpha)
             else:
-                draw_chain_line(*start, *anchor, scale * 1.4)
+                draw_chain_line(*start, *anchor, scale * 1.4, alpha)
             chains[side] = (start, anchor)
             layout.draw(name, color=tints.get(name), alpha=alpha)
             if flash:

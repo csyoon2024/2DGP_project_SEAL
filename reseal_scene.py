@@ -33,6 +33,20 @@ RESEAL_BOSS_DRAW_SCALE = 0.62
 RESEAL_SEAL_TIME = 1.2
 RESEAL_SEAL_SHAKE = (16, 0.35)
 
+# 최종 보스전으로 그대로 넘기는 플레이어 상태 — 위치·레인·동작·입력이 이어져 끊김이 없다.
+#   체력은 넘기지 않는다: 보스전은 늘 체력이 가득 찬 채 시작한다 (추격 구간 뒤와 같은 규칙).
+#   전투 시간·피격 수는 넘겨서 최종 보스 기록에 이 구간까지 포함한다 (기록상 한 전투)
+CARRY_FIELDS = (
+    "player_lane", "player_logical_x", "facing_direction", "momentum",
+    "lane_transition_target", "lane_transition_elapsed", "lane_switch_cooldown",
+    "dodge_direction", "dodge_elapsed", "dodge_cooldown", "invulnerability_timer",
+    "attack_type", "attack_elapsed", "attack_hit_registered", "attack_count", "attack_visual_count",
+    "attack_visual_duration", "player_animation", "player_anim_time", "run_skip_intro",
+    "view_zoom", "view_zoom_from", "view_zoom_to", "view_zoom_elapsed", "camera_x",
+    "battle_elapsed", "hits_taken", "momentum_shards", "momentum_flash_timer",
+    "debug_panel_visible", "debug_hitboxes_visible", "debug_invulnerability_enabled",
+)
+
 # 보스마다 따로 가지는 상태 — focused가 self의 같은 이름 속성과 주고받는다
 SLOT_FIELDS = ("boss", "boss_id", "boss_geometry", "boss_eye_screen", "boss_hit_timer", "regen_fx")
 
@@ -244,7 +258,8 @@ class ReSealScene(ArenaScene):
         t = min(self.seal_elapsed / RESEAL_SEAL_TIME, 1.0)
         fade = max(0.0, (t - 0.45) / 0.55)
         self.boss_defeated = True  # 잿빛 색 (그리기에만 — update는 seal_elapsed로 판정)
-        self.boss_draw_alpha = round(255 * (1.0 - fade * fade * (3.0 - 2.0 * fade)))
+        alpha = round(255 * (1.0 - fade * fade * (3.0 - 2.0 * fade)))
+        self.boss_draw_alpha = alpha
         try:
             super().draw_boss()
         finally:
@@ -259,7 +274,7 @@ class ReSealScene(ArenaScene):
             ax, ay = geometry["layout"].chain_anchor(name)
             anchor = (ax - arena.DRAW_OFFSET_X, arena.HEIGHT - ay - arena.DRAW_OFFSET_Y)
             reach = (anchor[0] + (core_x - anchor[0]) * grow, anchor[1] + (core_y - anchor[1]) * grow)
-            arena.draw_chain_line(*reach, *anchor, geometry["scale"] * 1.4)
+            arena.draw_chain_line(*reach, *anchor, geometry["scale"] * 1.4, alpha)
 
     def draw_boss_attacks(self):
         for index in range(len(self.slots)):
@@ -287,6 +302,15 @@ class ReSealScene(ArenaScene):
 
     # --- 다음 ------------------------------------------------------------------
     def finish_battle(self):
-        """둘 다 봉인됐다. 단독 실행이면 끝, 런 중이면 다음 단계(5단계에서 최종 보스전)."""
+        """둘 다 봉인됐다 — 암전 없이 같은 화면에서 최종 보스전이 이어진다."""
         self.battle_finished = True
-        self.quit_requested = True
+        if self.scene_manager is None:
+            self.quit_requested = True
+            return
+        next_boss = self.run_state.next_boss_id() if self.run_state else 3
+        final = ArenaScene(self.scene_manager, self.run_state, next_boss)
+        for name in CARRY_FIELDS:
+            setattr(final, name, getattr(self, name))
+        final.pressed_keys = set(self.pressed_keys)  # 누르고 있던 이동 키가 그대로 이어진다
+        final.begin_boss_intro()
+        self.scene_manager.change_scene(final)
