@@ -28,8 +28,18 @@ defeated you run a 20-second chase to the next room: same controls, attacks do
 nothing, and boss patterns flow in from behind (losing all health restarts only
 the chase). Then a results screen shows the fight time, hits taken, and remaining
 health, then offers three skills: pick one with the left/right arrows (or the
-mouse) and press `Enter` to start the next fight. Skills are stored on the run
-but have no effect yet.
+mouse) and press `Enter` to start the next fight. Owned skills are listed under
+the health pips and apply to every later fight (including the re-seal fight and
+the final boss):
+
+| Skill | Effect |
+|---|---|
+| 봉인 강타 (seal strike) | Heavy-attack gauge push 0.12 → 0.18 |
+| 질풍 회피 (swift step) | Dodge cooldown 0.5 → 0.3 s |
+| 강철 의지 (iron will) | Max health 3 → 4 |
+| 쇠사슬 메아리 (chain echo) | Every 3rd consecutive basic hit pushes the gauge 0.06 more (reset by a miss or getting hit) |
+| 도약 (leap) | Lane switch 0.25 → 0.15 s, cooldown 0.6 → 0.4 s |
+| 결계 (ward) | Gauge loss on hit 0.15 → 0.10 (awakened 0.20 → 0.14) |
 
 There are three bosses in order. Boss 1 lets you choose between breaking an arm
 and hitting the core. Boss 2 hides its core behind armor that must be broken
@@ -47,4 +57,5 @@ gauge, which starts at 30 instead of 50. Pushing it to your end re-seals them,
 and the boss 3 fight starts in place without a fade to black.
 
 Debug: `F8`/`F9` break the left/right arm, `F10` cycles bosses 1 → 2 → 3,
-`F11` skips the current fight or chase, and `F12` jumps to the re-seal fight.
+`F11` skips the current fight or chase, `F12` jumps to the re-seal fight, and
+`K` turns all skills on or off (the `F1` panel shows the resulting values).
