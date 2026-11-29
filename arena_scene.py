@@ -106,7 +106,7 @@ BOSS_SPRITE_BODY_HEIGHT = 264
 BOSS_SPRITE_MAX_LEAN = 12  # 돌진 기울기 상한 (도)
 BOSS_SPRITE_BROKEN_RGB = (118, 118, 128)  # 부서진 팔 — 원래 색에 곱해 생기 빠진 회색으로
 BOSS_SPRITE_DEFEATED_RGB = (80, 82, 92)
-BOSS_SPRITE_FLASH_RGB = (255, 244, 224)
+BOSS_SPRITE_FLASH_RGB = (255, 244, 224)  # 피격 순간 흰 번쩍임 (실루엣을 반투명으로 덮는다)
 # 보스 2: 보스 1 스프라이트를 색만 바꿔 쓴다 (원래 색에 곱한다 — 회색 돌·붉은 빛 → 보랏빛 쇠)
 BOSS2_TINT_RGB = (172, 150, 255)
 # 보스 2 장갑판 — 핵 위를 덮는 육각 철판 (도형). 반지름 = 핵 표시 반지름 × 이 값
@@ -114,7 +114,11 @@ ARMOR_RADIUS_SCALE = 1.45
 ARMOR_RGB = (78, 84, 108)
 ARMOR_EDGE_RGB = (150, 158, 186)
 ARMOR_SHARD_RGB = (176, 182, 206)
-ARMOR_BREAK_SHAKE = (18, 0.40)  # 장갑이 깨지는 순간 — 팔 파괴(14, 0.3)보다 크게  # 피격 순간 흰 번쩍임 (실루엣을 반투명으로 덮는다)
+ARMOR_BREAK_SHAKE = (18, 0.40)  # 장갑이 깨지는 순간 — 팔 파괴(14, 0.3)보다 크게
+# 보스 3 팔 재생 순간 — 사슬이 다시 감기며 흔들린다. 파괴(14)보다 약하게
+REGEN_SHAKE = (8, 0.20)
+# 재생 연출 길이: 땅에서 사슬이 팔까지 다시 뻗어 오르고 팔이 하얗게 번쩍인다
+REGEN_FX_TIME = 0.5
 
 # 부위 파괴 연출
 PART_BREAK_SHAKE = (14, 0.30)  # 팔이 부서지는 순간 화면 흔들림 (px, 초)
@@ -1442,6 +1446,8 @@ class ArenaScene:
         # 보스를 그릴 때 갱신하는 부위 화면 좌표 (조준 표시·사슬 파편용, 그리기 전용)
         self.boss_geometry = None
         self.chain_shards = []
+        # 보스 3 재생 연출 남은 시간 (팔 이름 → 초)
+        self.regen_fx = {}
 
     def enter(self):
         # 스프라이트를 전투 시작 때 미리 읽는다. 첫 프레임에 읽으면 약 75ms 끊긴다
@@ -1643,6 +1649,11 @@ class ArenaScene:
             self.screen_shake_duration = duration
             self.screen_shake_timer = duration
             self.screen_shake_frame = 0
+
+    def on_part_regenerated(self, part):
+        """보스 3 팔 재생: 화면 흔들림, 사슬이 다시 감기는 연출 (그리기는 regen_fx 타이머로)."""
+        self.trigger_screen_shake(*REGEN_SHAKE)
+        self.regen_fx[part] = REGEN_FX_TIME
 
     def on_armor_broken(self):
         """보스 2 장갑 파괴: 게이지 큰 보상, 강한 흔들림, 철판 조각, 핵 노출 → 2페이즈(핵)."""
@@ -1912,6 +1923,12 @@ class ArenaScene:
             if player_sprite.brake_frame(self.player_anim_time) is None:
                 self.set_player_animation("idle")
 
+    def update_regen_fx(self, fixed_delta):
+        for part in list(self.regen_fx):
+            self.regen_fx[part] -= fixed_delta
+            if self.regen_fx[part] <= 0:
+                del self.regen_fx[part]
+
     def update_chain_shards(self, fixed_delta):
         alive = []
         for shard in self.chain_shards:
@@ -1927,6 +1944,7 @@ class ArenaScene:
 
     def update_momentum_fx(self, fixed_delta):
         self.update_chain_shards(fixed_delta)
+        self.update_regen_fx(fixed_delta)
         self.player_anim_time += fixed_delta
         self.momentum_flash_timer = max(0.0, self.momentum_flash_timer - fixed_delta)
         alive = []
@@ -2074,6 +2092,9 @@ class ArenaScene:
 
     def update_encounter(self, fixed_delta):
         """보스 패턴·피격·사망·페이즈·승리. 추격 구간은 흘러오는 위협으로 바꿔 끼운다."""
+        # 보스 3: 부서진 팔 재생 (실제 시간으로 — 테스트용 보스 속도 배율과 무관)
+        for name in self.boss.tick_regen(fixed_delta, self.boss_phase):
+            self.on_part_regenerated(name)
         phase_jump = self.consume_debug_phase_jump()
         if phase_jump is not None:
             self.boss_phase = phase_jump

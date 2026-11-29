@@ -156,6 +156,14 @@ BOSS3_PHASE_PATTERNS = {
 # 보스 3 전용: 페이즈별로 예고 시간에 더 곱하는 배율 (PHASE_MODIFIERS 위에 곱한다, 하한 0.30초 유지).
 #   2페이즈 0.85: 최종 보스의 2페이즈는 보스 1·2의 2페이즈보다 한 단계 빠르다
 BOSS3_TELEGRAPH_EXTRA = {1: 1.00, 2: 0.85}
+# 보스 3 팔 재생 시간(초, 실제 시간 — 테스트용 보스 속도 배율과 무관). 부서진 뒤 이만큼 지나면
+#   내구도가 가득 찬 채로 돌아온다. 지금 페이즈 값으로 판정하므로 1페이즈에 부서진 팔도
+#   2페이즈에 들어서면 9초 기준으로 빨라진다. 양팔은 각자의 시계로 따로 돈다.
+#   1페이즈 15초: 한쪽 팔을 부순 뒤 핵을 여러 번 칠 수 있는 창
+#   2페이즈 9초: 창이 눈에 띄게 짧아져 부수고 바로 핵으로 돌아가야 한다
+REGEN_SECONDS = {1: 15.0, 2: 9.0}
+# 재생 예고: 남은 시간이 이 아래면 그 팔이 붉게 맥동한다 (대비할 수 있게)
+REGEN_WARNING_SECONDS = 3.0
 
 BOSS_DEFS = {
     1: {"parts": BOSS_PARTS, "phase_patterns": PHASE_PATTERNS, "arm_rage": None},
@@ -165,6 +173,7 @@ BOSS_DEFS = {
         "phase_patterns": BOSS3_PHASE_PATTERNS,
         "arm_rage": None,
         "telegraph_extra": BOSS3_TELEGRAPH_EXTRA,
+        "regen": REGEN_SECONDS,
     },
 }
 
@@ -288,6 +297,8 @@ class BossController:
         self.arm_rage = definition["arm_rage"]
         # 페이즈별 추가 예고 배율 (보스 3 2페이즈 0.85). 없으면 1
         self.telegraph_extra = definition.get("telegraph_extra", {})
+        # 팔 재생 시간 (보스 3만). None이면 부서진 팔은 영구히 부서진 채
+        self.regen_seconds = definition.get("regen")
         self.awakened = False
         self.phase = 1
         self.reset_parts()
@@ -301,6 +312,31 @@ class BossController:
             for name, _, _, durability in self.parts
             if durability is not None
         }
+        # 보스 3: 부서진 팔마다 부서진 뒤 지난 시간 (팔별로 독립)
+        self.regen_elapsed = {}
+
+    # --- 재생 (보스 3) --------------------------------------------------------
+    def tick_regen(self, delta, phase):
+        """부서진 팔의 재생 시계를 돌린다. 이번에 되살아난 팔 이름 목록."""
+        if not self.regen_seconds:
+            return []
+        revived = []
+        for name in list(self.regen_elapsed):
+            self.regen_elapsed[name] += delta
+            if self.regen_elapsed[name] >= self.regen_seconds[phase]:
+                del self.regen_elapsed[name]
+                self.part_durability[name] = self.part_total(name)
+                revived.append(name)
+        return revived
+
+    def regen_remaining(self, name, phase):
+        """재생까지 남은 초. 재생 대상이 아니면 None."""
+        if not self.regen_seconds or name not in self.regen_elapsed:
+            return None
+        return max(0.0, self.regen_seconds[phase] - self.regen_elapsed[name])
+
+    def part_total(self, name):
+        return dict((n, d) for n, _, _, d in self.parts)[name]
 
     def part_broken(self, name):
         return name in self.part_durability and self.part_durability[name] <= 0
@@ -343,6 +379,8 @@ class BossController:
         if self.part_durability[name] > 0:
             return []
         broken = [name]
+        if self.regen_seconds and name in ("arm_l", "arm_r"):
+            self.regen_elapsed[name] = 0.0
         if name in ("arm_l", "arm_r") and self.armor_intact():
             broken += self.damage_part("armor", ARMOR_DAMAGE_PER_ARM)
         self._cancel_unavailable_pattern()
