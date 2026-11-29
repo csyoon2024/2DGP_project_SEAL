@@ -312,5 +312,7 @@ class ReSealScene(ArenaScene):
         for name in CARRY_FIELDS:
             setattr(final, name, getattr(self, name))
         final.pressed_keys = set(self.pressed_keys)  # 누르고 있던 이동 키가 그대로 이어진다
+        if self.debug_all_skills:
+            final.set_debug_all_skills(True)  # 디버그 전체 기술도 이어진다
         final.begin_boss_intro()
         self.scene_manager.change_scene(final)

@@ -1449,6 +1449,8 @@ class ArenaScene:
         # 지금 적용 중인 기술 (화면 목록·수치 계산이 같은 목록을 본다)
         self.active_skills = list(run_state.skills) if run_state else []
         self.stats = build_stats(self.active_skills)
+        # 디버그 K: 모든 기술을 한꺼번에 켠다 (비교 테스트용). 끄면 런에서 고른 기술로 돌아간다
+        self.debug_all_skills = False
         self.player_health = self.stats.max_health
         self.seal_gauge = self.new_seal_gauge()
         self.boss = BossController(boss_id)
@@ -1545,6 +1547,9 @@ class ArenaScene:
             elif event.key == pico2d.SDLK_F11:
                 # 디버그: 지금 구간을 끝낸다 (전투 → 추격 구간, 추격 → 성공)
                 self.debug_skip()
+            elif event.key == pico2d.SDLK_k:
+                # 디버그: 모든 기술 켜기/끄기
+                self.set_debug_all_skills(not self.debug_all_skills)
             elif event.key == pico2d.SDLK_F12:
                 # 디버그: 재봉인 구간(보스 1·2 동시)으로 바로 간다
                 self.debug_jump_to_reseal()
@@ -1647,6 +1652,30 @@ class ArenaScene:
         self.boss.reset_parts()
         self.chain_shards = []
         self.boss.set_awakened(False)
+
+    def set_debug_all_skills(self, enabled):
+        from run_state import SKILL_POOL
+
+        self.debug_all_skills = enabled
+        if enabled:
+            self.apply_skills(list(SKILL_POOL))
+        else:
+            self.apply_skills(list(self.run_state.skills) if self.run_state else [])
+
+    def apply_skills(self, skills):
+        """적용 기술을 바꾼다 (디버그 토글 전용 — 실제 플레이에선 전투 중 바뀌지 않는다)."""
+        from run_state import build_stats
+
+        old_max = self.stats.max_health
+        self.active_skills = skills
+        self.stats = build_stats(skills)
+        self.seal_gauge.apply_stats(self.stats)
+        # 강철 의지: 늘어난 칸만큼 지금 체력도 바로 찬다. 줄면 넘치는 만큼 잘라낸다
+        if self.stats.max_health > old_max:
+            self.player_health += self.stats.max_health - old_max
+        self.player_health = min(self.player_health, self.stats.max_health)
+        if not self.stats.chain_echo:
+            self.chain_echo_count = 0
 
     def new_seal_gauge(self):
         gauge = SealGauge()
@@ -2681,9 +2710,10 @@ class ArenaScene:
 
     def draw_debug_panel(self):
         set_draw_color("actor_dark")
-        draw_filled_rectangle(20, 286, 430, 700)  # 390 → 286: PHASE MOD·MOMENTUM·PARTS·BOSS 네 줄(26px씩) 추가
+        # 390 → 286: PHASE MOD·MOMENTUM·PARTS·BOSS 네 줄 / 286 → 234: STATS 두 줄 (26px씩)
+        draw_filled_rectangle(20, 234, 430, 700)
         set_draw_color("rear_edge")
-        draw_rectangle(20, 286, 430, 700)
+        draw_rectangle(20, 234, 430, 700)
 
         if self.debug_font is None:
             font_path = os.path.join(
@@ -2716,6 +2746,9 @@ class ArenaScene:
             f"GAUGE      {self.seal_gauge.value:4.0%}  [[ / ] adjust]",
             f"PATTERN    {self.debug_forced_pattern or '-'}  [F6 cycle]",
             f"SEED       {'FIXED ' + str(self.debug_pattern_seed) if self.debug_pattern_seed_fixed else 'RANDOM'}  [F7]",
+            # 기술 적용 유효 수치 — 피격 손실은 지금 페이즈 값 (각성 중 값과 함께), 게이지 배율 적용 전
+            f"STATS      hp {self.stats.max_health}  dodge cd {self.stats.dodge_cooldown:.2f}s  lane {self.stats.lane_switch_duration:.2f}/{self.stats.lane_switch_cooldown:.2f}s",
+            f"SKILLS     loss {self.seal_gauge.hit_loss(False):.3f}/{self.seal_gauge.hit_loss(True):.3f}  echo {self.chain_echo_count if self.stats.chain_echo else '-'}  [K all {'ON' if self.debug_all_skills else 'off'}]",
         )
         for line_index, text in enumerate(status_lines):
             self.debug_font.draw(
@@ -3326,8 +3359,11 @@ class ArenaScene:
             return
         from ui_text import draw_text
 
-        for index, skill in enumerate(self.active_skills):
-            draw_text(WIDTH - 24, SKILL_LIST_TOP - index * SKILL_LIST_LINE, skill.name,
+        names = [skill.name for skill in self.active_skills]
+        if self.debug_all_skills:
+            names.insert(0, "[K] 디버그: 전체 기술")
+        for index, name in enumerate(names):
+            draw_text(WIDTH - 24, SKILL_LIST_TOP - index * SKILL_LIST_LINE, name,
                       SKILL_LIST_SIZE, SKILL_LIST_RGB, align="right")
 
     def draw_boss_status(self):
