@@ -2151,21 +2151,7 @@ class ArenaScene:
             self.debug_pattern_rng,
             forced_pattern,
         )
-        for boss_attack in boss_attacks:
-            shake_strength, shake_duration = PATTERNS[boss_attack.pattern]["shake"]
-            if boss_attack.pattern == "slam_double":
-                shake_strength = 6 if boss_attack.hit_index == 0 else 8
-            if boss_attack.delayed:
-                # 뒷줄 시간차 타격은 퍼져 나온 여진이라 흔들림을 약하게 (60%)
-                shake_strength = round(shake_strength * 0.6)
-            impact_x = boss_attack.target_x
-            if impact_x is None:
-                impact_x = self.boss.position_x
-            self.trigger_screen_shake(shake_strength, shake_duration)
-            self.trigger_impact_flash(
-                *lane_point(boss_attack.target_lane or self.player_lane, impact_x)
-            )
-            self.resolve_boss_attack(boss_attack)
+        self.handle_boss_attacks(boss_attacks)
 
         # 사망은 체력 0일 때만. 게이지가 보스 쪽 끝에 닿아도 각성 상태로 계속 싸운다
         if self.player_health <= 0:
@@ -2183,6 +2169,24 @@ class ArenaScene:
                 self.boss.begin_awakening_demo()
             else:
                 self.boss_defeated = True
+
+    def handle_boss_attacks(self, boss_attacks):
+        """지금 보스(self.boss)의 이번 프레임 타격들: 흔들림·착탄 번쩍임·판정."""
+        for boss_attack in boss_attacks:
+            shake_strength, shake_duration = PATTERNS[boss_attack.pattern]["shake"]
+            if boss_attack.pattern == "slam_double":
+                shake_strength = 6 if boss_attack.hit_index == 0 else 8
+            if boss_attack.delayed:
+                # 뒷줄 시간차 타격은 퍼져 나온 여진이라 흔들림을 약하게 (60%)
+                shake_strength = round(shake_strength * 0.6)
+            impact_x = boss_attack.target_x
+            if impact_x is None:
+                impact_x = self.boss.position_x
+            self.trigger_screen_shake(shake_strength, shake_duration)
+            self.trigger_impact_flash(
+                *lane_point(boss_attack.target_lane or self.player_lane, impact_x)
+            )
+            self.resolve_boss_attack(boss_attack)
 
     def restart_current_phase(self):
         phase = self.boss_phase
@@ -3180,7 +3184,8 @@ class ArenaScene:
             health_x = WIDTH - 38 - health_index * 30
             draw_filled_circle(health_x, HEIGHT - 34, 10)
 
-    def draw_boss_status(self):
+    def ensure_debug_font(self):
+        """상태 줄·디버그 패널 글꼴. 못 읽으면 False."""
         if self.debug_font is None:
             font_path = os.path.join(
                 os.environ.get("WINDIR", "C:/Windows"),
@@ -3190,7 +3195,12 @@ class ArenaScene:
             try:
                 self.debug_font = pico2d.load_font(font_path, 15)
             except (OSError, RuntimeError):
-                return
+                return False
+        return True
+
+    def draw_boss_status(self):
+        if not self.ensure_debug_font():
+            return
         if self.boss_defeated:
             status = "BOSS DEFEATED"
         else:
