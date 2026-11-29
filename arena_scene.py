@@ -130,6 +130,10 @@ REGEN_PULSE_RGB = (255, 40, 48)
 REGEN_SHAKE = (8, 0.20)
 # 재생 연출 길이: 땅에서 사슬이 팔까지 다시 뻗어 오르고 팔이 하얗게 번쩍인다
 REGEN_FX_TIME = 0.5
+# 쇠사슬 메아리 발동 섬광 — 맞은 부위에서 푸른 사슬 고리가 퍼진다. 0.30초: 다음 기본 공격(0.25초)
+#   판정 무렵까지 남아 "방금 3번째가 터졌다"가 읽히되 다음 타격 표시를 가리지 않는다
+CHAIN_ECHO_FLASH_TIME = 0.30
+CHAIN_ECHO_RGB = (150, 205, 255)  # 기세 색(#4A9EFF) 계열을 밝게 — 플레이어 쪽 효과라는 표시
 # 재봉인 구간에서 끊김 없이 넘어온 최종 보스가 제자리에 떠오르는 시간(초). 이동안 공격하지 않는다
 FINAL_BOSS_INTRO_TIME = 1.0
 
@@ -1478,6 +1482,10 @@ class ArenaScene:
         self.boss_draw_alpha = 255
         # 보스 등장 연출 남은 시간 (재봉인 → 최종 보스 이음새에서만 쓴다. 0이면 없음)
         self.boss_intro_timer = 0.0
+        # 쇠사슬 메아리: 연속으로 맞힌 기본 공격 수, 발동 섬광 남은 시간과 위치(pico 좌표)
+        self.chain_echo_count = 0
+        self.chain_echo_timer = 0.0
+        self.chain_echo_position = (0.0, 0.0)
 
     def enter(self):
         # 스프라이트를 전투 시작 때 미리 읽는다. 첫 프레임에 읽으면 약 75ms 끊긴다
@@ -1661,6 +1669,7 @@ class ArenaScene:
         self.trigger_screen_shake(8, 0.15)
         self.hits_taken += 1
         self.break_momentum()
+        self.chain_echo_count = 0  # 맞으면 메아리 카운트도 끊긴다
         return True
 
     def battle_record(self):
@@ -1842,6 +1851,34 @@ class ArenaScene:
                 self.on_part_broken(broken, armor_stage)
         return part
 
+    def count_chain_echo(self, part):
+        """쇠사슬 메아리: 기본 공격 적중을 세고, 3번째에 게이지를 더 민다. 강공격은 세지 않는다."""
+        if not self.stats.chain_echo or self.attack_type != "basic":
+            return
+        from run_state import CHAIN_ECHO_GAUGE_BONUS, CHAIN_ECHO_HITS
+
+        self.chain_echo_count += 1
+        if self.chain_echo_count < CHAIN_ECHO_HITS:
+            return
+        self.chain_echo_count = 0
+        # 보스 2 장갑 단계엔 어떤 타격도 게이지를 밀지 않는다 — 메아리도 같다 (섬광은 난다)
+        if not self.boss.armor_intact():
+            self.seal_gauge.push_toward_player(CHAIN_ECHO_GAUGE_BONUS)
+        self.chain_echo_timer = CHAIN_ECHO_FLASH_TIME
+        self.chain_echo_position = self.part_screen_point(part)
+
+    def part_screen_point(self, part):
+        """부위의 화면 좌표 (pico). 스프라이트 팔은 팔 상자 가운데, 나머지는 핵."""
+        geometry = self.boss_geometry or {}
+        side = {"arm_l": -1, "arm_r": 1}.get(part)
+        boxes = geometry.get("arm_boxes", {})
+        if side is not None and side in boxes:
+            points = boxes[side]
+            return sum(x for x, _ in points) / 4, sum(y for _, y in points) / 4
+        if "core" in geometry:
+            return geometry["core"][:2]
+        return lane_point("platform_1", self.boss.position_x)
+
     def on_part_broken(self, part, armor_stage=False):
         """부위가 부서진 순간. 팔: 게이지 보상·흔들림·사슬 파편. 장갑: 핵 노출·2페이즈.
 
@@ -2007,6 +2044,7 @@ class ArenaScene:
 
     def update_momentum_fx(self, fixed_delta):
         self.update_chain_shards(fixed_delta)
+        self.chain_echo_timer = max(0.0, self.chain_echo_timer - fixed_delta)
         self.update_regen_fx(fixed_delta)
         self.player_anim_time += fixed_delta
         self.momentum_flash_timer = max(0.0, self.momentum_flash_timer - fixed_delta)
@@ -2123,10 +2161,13 @@ class ArenaScene:
                     self.successful_hits += 1
                     self.boss_hit_timer = 0.06
                     # 핵이면 게이지(적중 전 기세로), 팔이면 내구도. 앞줄 적중이면 그다음에 기세 +1
-                    self.strike_boss()
+                    part = self.strike_boss()
+                    self.count_chain_echo(part)
                     if self.player_lane == "platform_1":
                         self.gain_momentum()
                     self.recover_health_from_pushback()
+                else:
+                    self.chain_echo_count = 0  # 빗나가면 메아리 카운트가 끊긴다
                 self.attack_hit_registered = True
             if self.attack_elapsed >= attack_duration - 1e-9:
                 self.attack_type = None
@@ -2319,6 +2360,7 @@ class ArenaScene:
         self.draw_boss_attacks()
         self.draw_impact_flash()
         self.draw_chain_shards()
+        self.draw_chain_echo()
         self.draw_player_layer()
 
     def draw_boss_backdrop(self):
@@ -3033,6 +3075,36 @@ class ArenaScene:
                 draw_filled_rectangle(x, y0, x + cell_w, y0 + cell_h)
                 set_draw_rgb(*AIM_RGB, round(alpha * 0.4))
                 draw_rectangle(x, y0, x + cell_w, y0 + cell_h)
+
+    def draw_chain_echo(self):
+        """쇠사슬 메아리 발동: 푸른 발광 + 바깥으로 퍼지며 사라지는 사슬 고리 12개."""
+        if self.chain_echo_timer <= 0:
+            return
+        x, y = self.chain_echo_position
+        t = 1.0 - self.chain_echo_timer / CHAIN_ECHO_FLASH_TIME
+        fade = 1.0 - t
+        radius = (30 + 80 * t) * view_zoom
+        draw_radial_glow(x, y, radius * 1.4, radius * 1.1, CHAIN_ECHO_RGB, round(240 * fade))
+        # 발동 순간의 흰 섬광 (처음 0.1초 남짓) — 조준 표시의 파란색과 구분되게
+        flash = max(0.0, 1.0 - t * 3.0)
+        if flash > 0:
+            draw_radial_glow(x, y, 46 * view_zoom, 40 * view_zoom, (255, 255, 255), round(255 * flash))
+        for index in range(12):
+            angle = index * math.tau / 12 + t * 0.6
+            cx, cy = x + math.cos(angle) * radius, y + math.sin(angle) * radius * 0.8
+            size = 8.0 * view_zoom
+            stretch = (1.0, 0.5) if index % 2 else (0.5, 1.0)
+            points = [
+                (cx + math.cos(angle + o) * size * s, cy + math.sin(angle + o) * size * s)
+                for o, s in ((0.0, stretch[0]), (1.57, stretch[1]), (3.14, stretch[0]), (4.71, stretch[1]))
+            ]
+            draw_polygon(points, [(255, 255, 255, round(255 * fade))] * 4)
+        set_draw_rgb(255, 255, 255, round(240 * fade))
+        for ring in (0.68, 0.72):
+            draw_polyline(
+                [(x + math.cos(a) * radius * ring, y + math.sin(a) * radius * ring * 0.8)
+                 for a in (i * math.tau / 28 for i in range(28))]
+            )
 
     def draw_chain_shards(self):
         for shard in self.chain_shards:
