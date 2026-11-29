@@ -1512,8 +1512,8 @@ class ArenaScene:
                 # 디버그: 지금 구간을 끝낸다 (전투 → 추격 구간, 추격 → 성공)
                 self.debug_skip()
             elif event.key == pico2d.SDLK_F10:
-                # 디버그: 보스 1 ↔ 2 바꿔 처음부터
-                self.switch_boss(2 if self.boss_id == 1 else 1)
+                # 디버그: 보스 1 → 2 → 3 → 1 순서로 바꿔 처음부터
+                self.switch_boss(self.boss_id % 3 + 1)
             elif event.key == pico2d.SDLK_F7:
                 self.debug_pattern_seed_fixed = not self.debug_pattern_seed_fixed
                 self.debug_pattern_rng = random.Random(
@@ -1553,6 +1553,15 @@ class ArenaScene:
         if target_lane == "platform_2":
             # 뒷줄로 물러서면 기세 -1. 전환을 시작한 순간 깎아 결정의 대가가 바로 보이게 한다
             self.lose_momentum()
+
+    def regen_status(self):
+        """보스 3 재생까지 남은 시간 표시 (예: 'L 12.3 R 4.0'). 부서진 팔이 없으면 빈 문자열."""
+        parts = []
+        for name, label in (("arm_l", "L"), ("arm_r", "R")):
+            remaining = self.boss.regen_remaining(name, self.boss_phase)
+            if remaining is not None:
+                parts.append(f"{label} {remaining:4.1f}")
+        return " ".join(parts)
 
     def debug_skip(self):
         if not self.battle_finished:
@@ -2580,7 +2589,8 @@ class ArenaScene:
             f"PARTS      L {self.boss.part_durability['arm_l']}  R {self.boss.part_durability['arm_r']}"
             + (f"  A {self.boss.part_durability['armor']}" if self.boss.has_armor() else "")
             + f"  aim {self.aimed_part() or '-'}  [F8/F9]",
-            f"BOSS       {self.boss_id}  rage x{self.boss.rage_scale():.2f}  [F10 switch]",
+            f"BOSS       {self.boss_id}  rage x{self.boss.rage_scale():.2f}  [F10 switch]"
+            + (f"  regen {self.regen_status()}" if self.regen_status() else ""),
             f"MOMENTUM   {self.momentum}/{SealGauge.MOMENTUM_MAX}  gain B {self.seal_gauge.attack_gain('basic', self.momentum):.0%} H {self.seal_gauge.attack_gain('heavy', self.momentum):.0%}",
             f"GAUGE      {self.seal_gauge.value:4.0%}  [[ / ] adjust]",
             f"PATTERN    {self.debug_forced_pattern or '-'}  [F6 cycle]",
@@ -3161,5 +3171,8 @@ class ArenaScene:
             stage = ""
             if self.boss.armor_intact():
                 stage = f"  ARMOR {self.boss.part_durability['armor']}"
+            regen = self.regen_status()
+            if regen:
+                stage += f"  REGEN {regen}"
             status = f"BOSS {self.boss_id} PHASE {self.boss_phase}{stage}  {state}  {pattern.upper()}"
         self.debug_font.draw(24, HEIGHT - 40, status, (240, 230, 215))

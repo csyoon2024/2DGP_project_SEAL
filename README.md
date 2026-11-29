@@ -30,3 +30,11 @@ the chase). Then a results screen shows the fight time, hits taken, and remainin
 health, then offers three skills: pick one with the left/right arrows (or the
 mouse) and press `Enter` to start the next fight. Skills are stored on the run
 but have no effect yet.
+
+There are three bosses in order. Boss 1 lets you choose between breaking an arm
+and hitting the core. Boss 2 hides its core behind armor that must be broken
+first (arm breaks also chip the armor). Boss 3, the final boss, regrows broken
+arms after 15 seconds (9 in phase 2), pulsing red for the last 3 seconds, so
+breaking an arm buys a window to hit the core. Defeating boss 3 shows the
+ending. Debug: `F8`/`F9` break the left/right arm, `F10` cycles bosses 1 → 2 → 3,
+and `F11` skips the current fight or chase.
