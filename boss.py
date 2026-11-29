@@ -138,9 +138,34 @@ BOSS2_PHASE_PATTERNS = {
 #   부위 파괴가 공짜가 아니게 되고, 보스가 팔을 잃고 사나워지는 것처럼 보인다
 BOSS2_ARM_RAGE = (1.00, 0.85, 0.75)  # 부서진 팔 0 / 1 / 2개
 
+# ---------------------------------------------------------------------------
+# 보스 3 (최종) — 부순 팔이 되살아난다. 부위 파괴가 영구 제거가 아니라 핵을 칠 시간을 버는 창이 된다.
+# 핵은 항상 노출 (보스 2와 다름). 승리 조건은 보스 1과 같다 — 핵을 쳐서 게이지를 끝까지 민다.
+#   팔 내구도 10: 보스 1·2(8)보다 조금 단단하다 — 부숴도 되살아나므로 한 번 부수는 값이 너무 싸지 않게
+# ---------------------------------------------------------------------------
+BOSS3_PARTS = (
+    ("arm_l", 300, 400, 10),
+    ("core", 400, 500, None),
+    ("arm_r", 500, 600, 10),
+)
+# 보스 1·2의 패턴을 전부 쓴다 (새 패턴 없음). 1페이즈부터 유도탄이 나온다
+BOSS3_PHASE_PATTERNS = {
+    1: {"slam": 25, "backhand": 20, "shockwave": 20, "charge": 20, "homing": 15},
+    2: {"slam": 20, "backhand": 15, "shockwave": 20, "charge": 15, "homing": 15, "slam_double": 15},
+}
+# 보스 3 전용: 페이즈별로 예고 시간에 더 곱하는 배율 (PHASE_MODIFIERS 위에 곱한다, 하한 0.30초 유지).
+#   2페이즈 0.85: 최종 보스의 2페이즈는 보스 1·2의 2페이즈보다 한 단계 빠르다
+BOSS3_TELEGRAPH_EXTRA = {1: 1.00, 2: 0.85}
+
 BOSS_DEFS = {
     1: {"parts": BOSS_PARTS, "phase_patterns": PHASE_PATTERNS, "arm_rage": None},
     2: {"parts": BOSS2_PARTS, "phase_patterns": BOSS2_PHASE_PATTERNS, "arm_rage": BOSS2_ARM_RAGE},
+    3: {
+        "parts": BOSS3_PARTS,
+        "phase_patterns": BOSS3_PHASE_PATTERNS,
+        "arm_rage": None,
+        "telegraph_extra": BOSS3_TELEGRAPH_EXTRA,
+    },
 }
 
 
@@ -261,6 +286,8 @@ class BossController:
         self.parts = definition["parts"]
         self.phase_patterns = definition["phase_patterns"]
         self.arm_rage = definition["arm_rage"]
+        # 페이즈별 추가 예고 배율 (보스 3 2페이즈 0.85). 없으면 1
+        self.telegraph_extra = definition.get("telegraph_extra", {})
         self.awakened = False
         self.phase = 1
         self.reset_parts()
@@ -501,7 +528,9 @@ class BossController:
         self.state = "telegraph"
         # 페이즈 배율은 여기서 한 번만 곱한다. 매 프레임 곱하면 고정 타임스텝 타이밍이 흔들린다
         # 보스 2는 부서진 팔 수만큼 더 빨라진다 (보스 1은 배율 1 — 계산 결과가 전과 같다)
-        self.current_telegraph = telegraph_duration(pattern, phase, self.rage_scale())
+        self.current_telegraph = telegraph_duration(
+            pattern, phase, self.rage_scale() * self.telegraph_extra.get(phase, 1.0)
+        )
         self.timer = self.current_telegraph
         self.telegraph_elapsed = 0.0
 
