@@ -390,6 +390,7 @@ class ChaseScene(ArenaScene):
             if self.obstacle_depth(obstacle) > player_depth:
                 self.draw_obstacle(obstacle)
         self.draw_player_health()
+        self.draw_skill_list()
         arena.DRAW_OFFSET_X = arena.DRAW_OFFSET_Y = 0
         self.draw_chase_hud()
         if self.chase_done:

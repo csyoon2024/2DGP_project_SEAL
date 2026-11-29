@@ -133,7 +133,12 @@ REGEN_FX_TIME = 0.5
 # 쇠사슬 메아리 발동 섬광 — 맞은 부위에서 푸른 사슬 고리가 퍼진다. 0.30초: 다음 기본 공격(0.25초)
 #   판정 무렵까지 남아 "방금 3번째가 터졌다"가 읽히되 다음 타격 표시를 가리지 않는다
 CHAIN_ECHO_FLASH_TIME = 0.30
-CHAIN_ECHO_RGB = (150, 205, 255)  # 기세 색(#4A9EFF) 계열을 밝게 — 플레이어 쪽 효과라는 표시
+CHAIN_ECHO_RGB = (150, 205, 255)
+# 보유 기술 목록 (화면 오른쪽 위, 체력 칸 아래). 작고 흐리게 — 전투 중 시선을 뺏지 않을 정도로
+SKILL_LIST_TOP = HEIGHT - 66  # 첫 줄 세로 중심 (체력 칸 y = HEIGHT - 34 아래)
+SKILL_LIST_LINE = 20
+SKILL_LIST_SIZE = 14
+SKILL_LIST_RGB = (170, 180, 200)  # 기세 색(#4A9EFF) 계열을 밝게 — 플레이어 쪽 효과라는 표시
 # 재봉인 구간에서 끊김 없이 넘어온 최종 보스가 제자리에 떠오르는 시간(초). 이동안 공격하지 않는다
 FINAL_BOSS_INTRO_TIME = 1.0
 
@@ -1441,7 +1446,9 @@ class ArenaScene:
         #   기술이 없으면(run_state 없음 포함) 기본 상수 그대로다
         from run_state import build_stats
 
-        self.stats = build_stats(run_state.skills if run_state else ())
+        # 지금 적용 중인 기술 (화면 목록·수치 계산이 같은 목록을 본다)
+        self.active_skills = list(run_state.skills) if run_state else []
+        self.stats = build_stats(self.active_skills)
         self.player_health = self.stats.max_health
         self.seal_gauge = self.new_seal_gauge()
         self.boss = BossController(boss_id)
@@ -2460,6 +2467,7 @@ class ArenaScene:
         self.draw_player(screen_x, player_y, player_scale)
         self.draw_momentum(screen_x, player_y, player_scale)
         self.draw_player_health()
+        self.draw_skill_list()
 
         # 예전 도형 베기 선은 스프라이트가 없을 때만 — 공격 시트에 검기가 그려져 있다
         if self.attack_type is not None and not player_sprite.is_available(PLAYER_RIM_RGBA[:3]):
@@ -3311,6 +3319,16 @@ class ArenaScene:
             except (OSError, RuntimeError):
                 return False
         return True
+
+    def draw_skill_list(self):
+        """보유 기술 이름을 체력 칸 아래에 작게 나열한다. 없으면 아무것도 그리지 않는다."""
+        if not self.active_skills:
+            return
+        from ui_text import draw_text
+
+        for index, skill in enumerate(self.active_skills):
+            draw_text(WIDTH - 24, SKILL_LIST_TOP - index * SKILL_LIST_LINE, skill.name,
+                      SKILL_LIST_SIZE, SKILL_LIST_RGB, align="right")
 
     def draw_boss_status(self):
         if not self.ensure_debug_font():
