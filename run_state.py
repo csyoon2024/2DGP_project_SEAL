@@ -21,7 +21,7 @@ class Skill:
     description: str  # 카드에 그대로 줄바꿈해서 쓴다
 
 
-# 획득 기술 후보. 아직 효과는 구현하지 않는다 — 선택해서 RunState.skills에 저장하는 데까지만
+# 획득 기술 후보. 효과는 build_stats가 한곳에서 수치로 바꾼다 (전투 코드는 PlayerStats만 읽는다)
 SKILL_POOL = (
     Skill("seal_strike", "봉인 강타", "강공격이 게이지를\n더 크게 밀어낸다"),
     Skill("swift_step", "질풍 회피", "회피 재사용 대기시간이\n짧아진다"),
@@ -33,6 +33,64 @@ SKILL_POOL = (
 SKILL_CHOICE_COUNT = 3
 # 전투 순서. 마지막(최종) 보스를 잡으면 엔딩 화면으로 간다 (보스가 더 생기면 여기에 추가)
 BOSS_ORDER = (1, 2, 3)
+
+
+# ---------------------------------------------------------------------------
+# 기술 효과 수치. 기본값은 각 모듈 상수(arena_scene / seal_gauge)에 있고, 여기는 기술을 끼웠을 때의 값
+# ---------------------------------------------------------------------------
+# 봉인 강타: 강공격 게이지 획득 0.12 → 0.18 (1.5배). 강공격은 기본 공격 3회 분량(0.12)을
+#   0.70초에 밀어 시간당 효율이 기본 연타와 비슷했다 — 1.5배면 맞을 위험을 감수하고 쓸 이유가 생긴다.
+#   기세 표의 +0.02씩 오르는 칸은 그대로 두고 표 전체를 +0.06 옮긴다 (기세 4 → 0.26)
+SEAL_STRIKE_HEAVY_GAIN = 0.18
+# 질풍 회피: 회피 쿨다운 0.5 → 0.3초. 회피 자체(0.35초)보다 짧아져 끝나자마자 거의 바로 다시 쓴다
+SWIFT_STEP_DODGE_COOLDOWN = 0.3
+# 강철 의지: 최대 체력 3 → 4. 한 대 더 버틴다. 얻는 순간 늘어난 칸만큼 지금 체력도 찬다
+IRON_WILL_MAX_HEALTH = 4
+# 도약: 레인 전환 0.25 → 0.15초, 쿨다운 0.6 → 0.4초. 예고(0.35초 이상)를 보고 뛰어도
+#   0.2초가 남아 뒷줄 회피가 여유로워지고, 앞줄로 돌아와 다시 치기까지도 빨라진다
+LEAP_LANE_SWITCH_DURATION = 0.15
+LEAP_LANE_SWITCH_COOLDOWN = 0.4
+# 결계: 피격 게이지 손실 0.15 → 0.10, 각성 중 0.20 → 0.14 (둘 다 약 2/3). 2페이즈 손실(0.18)도
+#   같은 비율로 줄어든다 (SealGauge.hit_loss). 체력은 그대로 깎인다 — 게이지만 덜 밀린다
+WARD_HIT_LOSS = 0.10
+WARD_AWAKENED_HIT_LOSS = 0.14
+# 쇠사슬 메아리: 기본 공격을 연속 3회 맞히면 3번째에 게이지를 0.06 더 민다 (기세 0 기본 공격 1.5회 분량).
+#   부위 파괴 보상처럼 GAUGE_CHANGE_SCALE이 곱해진다. 피격·빗나감이면 카운트 0, 강공격은 세지 않는다
+CHAIN_ECHO_HITS = 3
+CHAIN_ECHO_GAUGE_BONUS = 0.06
+
+
+@dataclass(frozen=True)
+class PlayerStats:
+    """보유 기술을 적용한 플레이어 유효 수치. 전투 시작 때 한 번 만들고 전투 중엔 바뀌지 않는다."""
+
+    max_health: int
+    dodge_cooldown: float
+    lane_switch_duration: float
+    lane_switch_cooldown: float
+    heavy_attack_gain: float  # 기세 0 강공격 획득량 (기세 표는 이 값만큼 통째로 옮긴다)
+    hit_loss: float  # 1페이즈 기준 피격 손실 (페이즈 배율은 SealGauge가 곱한다)
+    awakened_hit_loss: float
+    chain_echo: bool
+
+
+def build_stats(skills) -> PlayerStats:
+    """기본 상수에서 시작해 보유 스킬을 적용한 값을 돌려준다."""
+    # 기본값은 원래 쓰던 상수 그대로 — 기술이 없으면 전과 완전히 같다
+    from arena_scene import DODGE_COOLDOWN, LANE_SWITCH_COOLDOWN, LANE_SWITCH_DURATION, PLAYER_MAX_HEALTH
+    from seal_gauge import SealGauge
+
+    owned = {skill.skill_id for skill in skills}
+    return PlayerStats(
+        max_health=IRON_WILL_MAX_HEALTH if "iron_will" in owned else PLAYER_MAX_HEALTH,
+        dodge_cooldown=SWIFT_STEP_DODGE_COOLDOWN if "swift_step" in owned else DODGE_COOLDOWN,
+        lane_switch_duration=LEAP_LANE_SWITCH_DURATION if "leap" in owned else LANE_SWITCH_DURATION,
+        lane_switch_cooldown=LEAP_LANE_SWITCH_COOLDOWN if "leap" in owned else LANE_SWITCH_COOLDOWN,
+        heavy_attack_gain=SEAL_STRIKE_HEAVY_GAIN if "seal_strike" in owned else SealGauge.HEAVY_ATTACK_GAIN,
+        hit_loss=WARD_HIT_LOSS if "ward" in owned else SealGauge.BOSS_HIT_LOSS,
+        awakened_hit_loss=WARD_AWAKENED_HIT_LOSS if "ward" in owned else SealGauge.AWAKENED_HIT_LOSS,
+        chain_echo="chain_echo" in owned,
+    )
 
 
 @dataclass
