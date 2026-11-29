@@ -289,8 +289,11 @@ class BossController:
     AWAKENING_SIZE_SCALE = 1.4
     AWAKENING_HITBOX_SCALE = 1.4
 
-    def __init__(self, boss_id=1):
+    def __init__(self, boss_id=1, home_x=BOSS_HOME_X):
         self.boss_id = boss_id
+        # 보스가 결박된 자리(논리 x). 단독 전투는 가운데 450, 재봉인 구간은 보스 1 250 / 보스 2 650.
+        #   부위 구역(BOSS_PARTS의 300~600)과 돌진 조준이 모두 이 자리를 기준으로 옮겨 간다
+        self.home_x = home_x
         definition = BOSS_DEFS[boss_id]
         self.parts = definition["parts"]
         self.phase_patterns = definition["phase_patterns"]
@@ -361,7 +364,8 @@ class BossController:
 
     def part_at(self, logical_x):
         """이 보스에서 논리 x에 맞을 부위 (보스 2는 장갑이 부서지기 전까지 가운데가 장갑)."""
-        return part_at(logical_x, self.parts, self.part_broken)
+        # 부위 구역은 가운데(450) 기준으로 적혀 있다 — 보스 자리만큼 옮겨서 본다
+        return part_at(logical_x - (self.home_x - BOSS_HOME_X), self.parts, self.part_broken)
 
     def has_armor(self):
         return "armor" in self.part_durability
@@ -432,7 +436,7 @@ class BossController:
         self.pending_rear_hits = []
         self.forward_progress = 0.0
         # 보스는 대좌에 결박돼 옆으로 움직이지 않는다. 판정·매몰선 x는 항상 중앙
-        self.position_x = BOSS_HOME_X
+        self.position_x = self.home_x
         # 돌진 조준 오프셋(논리 x). 예고 시작 시 플레이어 쪽으로 정하고, 상체만 그쪽으로 기운다
         self.charge_lean_x = 0.0
         # 기울기 진행도 0~1: 예고 동안 0 → 1, 돌진·후경직 동안 1, 다음 공백 동안 1 → 0
@@ -557,9 +561,9 @@ class BossController:
             self.target_lane = "platform_1"
         elif pattern == "charge":
             # 조준은 예고 시작에 고정. 판정 x는 기울기 오프셋 기준으로 계산한다
-            self.charge_lean_x = player_x - BOSS_HOME_X
+            self.charge_lean_x = player_x - self.home_x
             self.lean_progress = 0.0
-            self.target_x = BOSS_HOME_X + self.charge_lean_x
+            self.target_x = self.home_x + self.charge_lean_x
             self.target_lane = None
         elif pattern == "shockwave":
             self.target_lane = player_lane

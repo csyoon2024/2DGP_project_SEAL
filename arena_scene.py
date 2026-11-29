@@ -615,8 +615,11 @@ BOSS_BACKLIGHT_HALF_WIDTH = 330
 BOSS_BACKLIGHT_BOTTOM_Y = 190
 
 
-def draw_boss_backlight(awakened=0.0):
-    """보스보다 먼저 그리는 뒷벽 역광 패널 + 머리 뒤 발광. awakened: 0~1 전환 진행도."""
+def draw_boss_backlight(awakened=0.0, world_x=0.0):
+    """보스보다 먼저 그리는 뒷벽 역광 패널 + 머리 뒤 발광. awakened: 0~1 전환 진행도.
+
+    world_x: 보스 자리(월드 x). 단독 전투는 가운데(0), 재봉인 구간은 보스마다 하나씩.
+    """
     (calm_rgb, calm_alpha), (awake_rgb, awake_alpha) = (
         BOSS_BACKLIGHT,
         BOSS_AWAKENED_BACKLIGHT,
@@ -625,7 +628,7 @@ def draw_boss_backlight(awakened=0.0):
     rgb = tuple(round(a + (b - a) * t) for a, b in zip(calm_rgb, awake_rgb))
     alpha = round(calm_alpha + (awake_alpha - calm_alpha) * t)
     # 보스 깊이 화면 x — 보스와 같은 양만큼 카메라를 따라가야 역광이 보스 뒤에 머문다
-    center_x = VANISHING_X - camera_x * BOSS_DEPTH
+    center_x = VANISHING_X + (world_x - camera_x) * BOSS_DEPTH
     panel_left, panel_bottom = zoom_point(
         center_x - BOSS_BACKLIGHT_HALF_WIDTH, BOSS_BACKLIGHT_BOTTOM_Y
     )
@@ -2153,7 +2156,7 @@ class ArenaScene:
                 shake_strength = round(shake_strength * 0.6)
             impact_x = boss_attack.target_x
             if impact_x is None:
-                impact_x = BOSS_LOGICAL_X
+                impact_x = self.boss.position_x
             self.trigger_screen_shake(shake_strength, shake_duration)
             self.trigger_impact_flash(
                 *lane_point(boss_attack.target_lane or self.player_lane, impact_x)
@@ -2218,7 +2221,7 @@ class ArenaScene:
                 attack.kind == "pierce"
                 or self.player_lane == attack.target_lane
             )
-            target_x = attack.target_x if attack.target_x is not None else BOSS_LOGICAL_X
+            target_x = attack.target_x if attack.target_x is not None else self.boss.position_x
             hitbox_scale = (
                 BossController.AWAKENING_HITBOX_SCALE
                 if self.boss.awakened
@@ -2981,7 +2984,7 @@ class ArenaScene:
         """후려치기 판정 범위 (논리 x). resolve_boss_attack과 같은 폭 (+ 플레이어 반폭 25 제외)."""
         hitbox_scale = BossController.AWAKENING_HITBOX_SCALE if self.boss.awakened else 1.0
         half = PATTERNS["backhand"]["hitbox_width"] * hitbox_scale * 0.5
-        target = self.boss.target_x if self.boss.target_x is not None else BOSS_LOGICAL_X
+        target = self.boss.target_x if self.boss.target_x is not None else self.boss.position_x
         return max(0, target - half), min(PLAYER_LOGICAL_WIDTH, target + half)
 
     def draw_active_boss_effects(self):
@@ -3071,7 +3074,7 @@ class ArenaScene:
             top_color = (255, 107, 53, 0)
             side_base = (255, 190, 140, 200)
             for direction in (-1, 1):
-                center = BOSS_LOGICAL_X + direction * wave_offset
+                center = self.boss.position_x + direction * wave_offset  # 충격파는 보스 자리에서 퍼진다
                 inner = logical_to_world_x(center - direction * half_width)
                 outer = logical_to_world_x(center + direction * half_width)
                 # 레인 깊이를 따라 선 얇은 벽의 바깥쪽 면
