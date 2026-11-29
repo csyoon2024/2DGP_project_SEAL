@@ -36,5 +36,15 @@ and hitting the core. Boss 2 hides its core behind armor that must be broken
 first (arm breaks also chip the armor). Boss 3, the final boss, regrows broken
 arms after 15 seconds (9 in phase 2), pulsing red for the last 3 seconds, so
 breaking an arm buys a window to hit the core. Defeating boss 3 shows the
-ending. Debug: `F8`/`F9` break the left/right arm, `F10` cycles bosses 1 → 2 → 3,
-and `F11` skips the current fight or chase.
+ending.
+
+Before boss 3 there is a short two-on-one re-seal fight: bosses 1 and 2 stand
+side by side, keeping the arms you broke in their own fights (boss 2's armor
+stays broken). They take turns, so only one attack is ever telegraphed at a
+time, with a 0.9-second gap and never the same boss three times in a row. Your
+attacks and the aim marker apply to the boss nearer to you. Both push one shared
+gauge, which starts at 30 instead of 50. Pushing it to your end re-seals them,
+and the boss 3 fight starts in place without a fade to black.
+
+Debug: `F8`/`F9` break the left/right arm, `F10` cycles bosses 1 → 2 → 3,
+`F11` skips the current fight or chase, and `F12` jumps to the re-seal fight.
