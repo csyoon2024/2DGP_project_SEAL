@@ -1433,8 +1433,13 @@ class ArenaScene:
         self.screen_shake_frame = 0
         self.impact_flash_timer = 0.0
         self.impact_flash_position = (640, 360)
-        self.player_health = PLAYER_MAX_HEALTH
-        self.seal_gauge = SealGauge()
+        # 보유 기술을 적용한 유효 수치 (전투 시작 때 한 번). 전투 코드는 모듈 상수 대신 이것을 읽는다.
+        #   기술이 없으면(run_state 없음 포함) 기본 상수 그대로다
+        from run_state import build_stats
+
+        self.stats = build_stats(run_state.skills if run_state else ())
+        self.player_health = self.stats.max_health
+        self.seal_gauge = self.new_seal_gauge()
         self.boss = BossController(boss_id)
         self.boss_phase = 1
         self.boss_defeated = False
@@ -1566,7 +1571,7 @@ class ArenaScene:
 
         self.lane_transition_target = target_lane
         self.lane_transition_elapsed = 0.0
-        self.lane_switch_cooldown = LANE_SWITCH_COOLDOWN
+        self.lane_switch_cooldown = self.stats.lane_switch_cooldown
         if target_lane == "platform_2":
             # 뒷줄로 물러서면 기세 -1. 전환을 시작한 순간 깎아 결정의 대가가 바로 보이게 한다
             self.lose_momentum()
@@ -1614,8 +1619,8 @@ class ArenaScene:
         self.attack_hit_registered = False
         self.successful_hits = 0
         self.boss_hit_timer = 0.0
-        self.player_health = PLAYER_MAX_HEALTH
-        self.seal_gauge = SealGauge()
+        self.player_health = self.stats.max_health
+        self.seal_gauge = self.new_seal_gauge()
         self.boss_phase = 1
         self.debug_phase = 1
         self.debug_phase_jump_request = None
@@ -1627,6 +1632,11 @@ class ArenaScene:
         self.boss.reset_parts()
         self.chain_shards = []
         self.boss.set_awakened(False)
+
+    def new_seal_gauge(self):
+        gauge = SealGauge()
+        gauge.apply_stats(self.stats)
+        return gauge
 
     def boss_should_awaken(self):
         # 2페이즈는 처음부터 끝까지 각성 상태다. 예전에는 게이지를 60%까지 되밀면 2페이즈에서도
@@ -1660,7 +1670,7 @@ class ArenaScene:
             elapsed=self.battle_elapsed,
             hits_taken=self.hits_taken,
             health_left=self.player_health,
-            max_health=PLAYER_MAX_HEALTH,
+            max_health=self.stats.max_health,
         )
 
     def finish_battle(self):
@@ -1690,11 +1700,11 @@ class ArenaScene:
 
     def recover_health_from_pushback(self):
         # 체력이 가득이면 회복할 게 없으니 기준점을 현재값으로 당겨, 되민 양을 미리 쌓아두지 못하게 한다
-        if self.player_health >= PLAYER_MAX_HEALTH:
+        if self.player_health >= self.stats.max_health:
             self.seal_gauge.reset_recovery_mark()
             return
         if self.seal_gauge.try_recover_health():
-            self.player_health = min(PLAYER_MAX_HEALTH, self.player_health + 1)
+            self.player_health = min(self.stats.max_health, self.player_health + 1)
 
     def trigger_screen_shake(self, strength, duration):
         if strength >= self.screen_shake_strength or self.screen_shake_timer <= 0:
@@ -1769,7 +1779,7 @@ class ArenaScene:
         move_direction = int(move_right) - int(move_left)
         self.dodge_direction = move_direction or self.facing_direction
         self.dodge_elapsed = 0.0
-        self.dodge_cooldown = DODGE_COOLDOWN
+        self.dodge_cooldown = self.stats.dodge_cooldown
         self.invulnerability_timer = DODGE_INVULNERABLE_DURATION
 
     def start_attack(self, attack_type):
@@ -1939,7 +1949,7 @@ class ArenaScene:
                 self.run_skip_intro = False
                 self.set_player_animation("run")
                 return
-            elif player_sprite.front_dash_frame(self.player_anim_time, LANE_SWITCH_DURATION) is None:
+            elif player_sprite.front_dash_frame(self.player_anim_time, self.stats.lane_switch_duration) is None:
                 self.set_player_animation("idle")
                 return
             else:
@@ -2143,7 +2153,7 @@ class ArenaScene:
         )
         if self.lane_transition_target is not None:
             self.lane_transition_elapsed += fixed_delta
-            if self.lane_transition_elapsed >= LANE_SWITCH_DURATION - 1e-9:
+            if self.lane_transition_elapsed >= self.stats.lane_switch_duration - 1e-9:
                 self.player_lane = self.lane_transition_target
                 self.lane_transition_target = None
                 self.lane_transition_elapsed = 0.0
@@ -2222,7 +2232,7 @@ class ArenaScene:
 
     def restart_current_phase(self):
         phase = self.boss_phase
-        self.player_health = PLAYER_MAX_HEALTH
+        self.player_health = self.stats.max_health
         self.player_lane = "platform_2"
         self.player_logical_x = 310
         self.pressed_keys.clear()
@@ -2389,7 +2399,7 @@ class ArenaScene:
         if self.lane_transition_target is not None:
             target_lane = LANES[self.lane_transition_target]
             progress = min(
-                self.lane_transition_elapsed / LANE_SWITCH_DURATION,
+                self.lane_transition_elapsed / self.stats.lane_switch_duration,
                 1.0,
             )
             player_scale += (target_lane["scale"] - player_scale) * progress
@@ -2522,7 +2532,7 @@ class ArenaScene:
                 return "attack", frame
             return "idle", None
         if self.player_animation == "front_dash":
-            frame = player_sprite.front_dash_frame(self.player_anim_time, LANE_SWITCH_DURATION)
+            frame = player_sprite.front_dash_frame(self.player_anim_time, self.stats.lane_switch_duration)
             if frame is not None:
                 return "front_dash", frame
             return "idle", None
@@ -2642,7 +2652,7 @@ class ArenaScene:
             f"PLAYER X   {self.player_logical_x:6.1f}",
             f"PLATFORM   {self.player_lane}",
             f"ACTION     {action}",
-            f"HEALTH     {self.player_health}/{PLAYER_MAX_HEALTH}",
+            f"HEALTH     {self.player_health}/{self.stats.max_health}",
             f"INVULN     {'ON' if self.debug_invulnerability_enabled else f'{self.invulnerability_timer:4.2f}s'}",
             f"HITS       {self.successful_hits}",
             f"PHASE      {self.debug_phase}  [F5 jump]",
@@ -3210,7 +3220,7 @@ class ArenaScene:
         )
 
     def draw_player_health(self):
-        for health_index in range(PLAYER_MAX_HEALTH):
+        for health_index in range(self.stats.max_health):
             color = "accent_light" if health_index < self.player_health else "wall_light"
             set_draw_color(color)
             health_x = WIDTH - 38 - health_index * 30

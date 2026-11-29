@@ -93,7 +93,7 @@ class ChaseScene(ArenaScene):
         super().__init__(scene_manager, run_state, boss_id=1)
         self.record = record
         # 이 구간을 시작할 때의 체력 (전투에서 남은 만큼). 다시 시작하면 이 값으로 돌아간다
-        self.entry_health = max(1, min(entry_health, PLAYER_MAX_HEALTH))
+        self.entry_health = max(1, min(entry_health, self.stats.max_health))
         self.threat_rng = random.Random()
         self.chase_restarts = 0
         self.reset_chase()
@@ -379,7 +379,7 @@ class ChaseScene(ArenaScene):
         player_elevation = lane["elevation"]
         if self.lane_transition_target is not None:
             target = LANES[self.lane_transition_target]
-            progress = min(self.lane_transition_elapsed / arena.LANE_SWITCH_DURATION, 1.0)
+            progress = min(self.lane_transition_elapsed / self.stats.lane_switch_duration, 1.0)
             player_scale += (target["scale"] - player_scale) * progress
             player_elevation += (target["elevation"] - player_elevation) * progress
         screen_x, player_y = project(

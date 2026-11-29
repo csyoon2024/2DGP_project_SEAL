@@ -42,6 +42,16 @@ class SealGauge:
         self.boss_awakened = False
         # 회복 기준점: 마지막 회복(또는 체력이 가득했던 때) 이후 가장 보스 쪽으로 밀린 값
         self.recovery_mark = self.value
+        # 기술로 바뀌는 값 (apply_stats). 기본은 클래스 상수 그대로
+        self.heavy_gain_shift = 0.0  # 강공격 기세 표 전체를 옮기는 양 (봉인 강타 +0.06)
+        self.boss_hit_loss = self.BOSS_HIT_LOSS
+        self.awakened_hit_loss = self.AWAKENED_HIT_LOSS
+
+    def apply_stats(self, stats):
+        """PlayerStats(보유 기술 적용 수치)를 게이지 계산에 반영한다."""
+        self.heavy_gain_shift = stats.heavy_attack_gain - self.HEAVY_ATTACK_GAIN
+        self.boss_hit_loss = stats.hit_loss
+        self.awakened_hit_loss = stats.awakened_hit_loss
 
     @property
     def player_won(self):
@@ -69,7 +79,10 @@ class SealGauge:
             else self.MOMENTUM_BASIC_GAINS
         )
         momentum = max(0, min(int(momentum), self.MOMENTUM_MAX))
-        return table[momentum] * self.ATTACK_GAIN_TEST_MULTIPLIER * self.GAUGE_CHANGE_SCALE
+        gain = table[momentum]
+        if attack_type == "heavy" and self.heavy_gain_shift:
+            gain += self.heavy_gain_shift
+        return gain * self.ATTACK_GAIN_TEST_MULTIPLIER * self.GAUGE_CHANGE_SCALE
 
     def player_attack_hit(self, attack_type, momentum=0):
         # 보스 쪽 끝(1.0)에서도 공격이 게이지를 되밀 수 있어야 하므로 player_won만 막는다
@@ -133,5 +146,8 @@ class SealGauge:
         """현재 페이즈의 피격 손실. 각성 중 손실은 기본 손실과 같은 비율로 올린다."""
         base = PHASE_MODIFIERS[self.phase]["hit_loss"]
         if awakened:
-            return self.AWAKENED_HIT_LOSS * (base / self.BOSS_HIT_LOSS)
+            return self.awakened_hit_loss * (base / self.BOSS_HIT_LOSS)
+        if self.boss_hit_loss != self.BOSS_HIT_LOSS:
+            # 결계: 페이즈 손실을 같은 비율로 줄인다 (1페이즈 0.15 → 0.10, 2페이즈 0.18 → 0.12)
+            return base * (self.boss_hit_loss / self.BOSS_HIT_LOSS)
         return base
