@@ -15,6 +15,7 @@ from pico2d import (
     draw_rectangle as pico_draw_rectangle,
 )
 from boss import (
+    REGEN_WARNING_SECONDS,
     ARMOR_BREAK_GAUGE_BONUS,
     ARMOR_STAGE_LEAK_SCALE,
     BOSS_PARTS,
@@ -115,6 +116,16 @@ ARMOR_RGB = (78, 84, 108)
 ARMOR_EDGE_RGB = (150, 158, 186)
 ARMOR_SHARD_RGB = (176, 182, 206)
 ARMOR_BREAK_SHAKE = (18, 0.40)  # 장갑이 깨지는 순간 — 팔 파괴(14, 0.3)보다 크게
+# 부위별 스프라이트 색 (원래 색에 곱한다, None = 원래 색).
+#   보스 3: 몸통은 보스 2(보랏빛), 왼팔은 보스 1(원래 돌 색), 오른팔은 보스 2 —
+#   앞서 봉인한 보스들의 부위를 이어 붙인 존재라 팔 색이 서로 다르다
+BOSS_LAYER_TINTS = {
+    1: {},
+    2: {"body": BOSS2_TINT_RGB, "arm_l": BOSS2_TINT_RGB, "arm_r": BOSS2_TINT_RGB},
+    3: {"body": BOSS2_TINT_RGB, "arm_l": None, "arm_r": BOSS2_TINT_RGB},
+}
+# 보스 3 재생 예고 맥동 색 (부서진 팔 실루엣 위에 반투명으로)
+REGEN_PULSE_RGB = (255, 40, 48)
 # 보스 3 팔 재생 순간 — 사슬이 다시 감기며 흔들린다. 파괴(14)보다 약하게
 REGEN_SHAKE = (8, 0.20)
 # 재생 연출 길이: 땅에서 사슬이 팔까지 다시 뻗어 오르고 팔이 하얗게 번쩍인다
@@ -2736,11 +2747,12 @@ class ArenaScene:
         set_draw_color("shadow")
         draw_filled_ellipse(center_x, burial_y, 150 * scale, 12 * scale)
 
-        tint = BOSS2_TINT_RGB if self.boss_id == 2 else None
+        # 부위별 색 (BOSS_LAYER_TINTS) — 보스 3은 앞서 봉인한 보스들의 부위를 이어 붙인 존재
+        tints = dict(BOSS_LAYER_TINTS.get(self.boss_id, {}))
         if self.boss_defeated:
-            tint = BOSS_SPRITE_DEFEATED_RGB
+            tints = {name: BOSS_SPRITE_DEFEATED_RGB for name in ("body", "arm_l", "arm_r")}
         flash = self.boss_hit_timer > 0
-        layout.draw("body", color=tint)
+        layout.draw("body", color=tints.get("body"))
         if flash:
             layout.draw("body", "silhouette", BOSS_SPRITE_FLASH_RGB, 170)
         core = pico(layout.core())
@@ -2756,15 +2768,30 @@ class ArenaScene:
             arms[side] = points
             if name in broken:
                 layout.draw(name, color=BOSS_SPRITE_BROKEN_RGB)
+                remaining = self.boss.regen_remaining(name, self.boss_phase)
+                if remaining is not None and remaining <= REGEN_WARNING_SECONDS:
+                    # 보스 3 재생 예고: 붉게 맥동, 재생이 가까울수록 빠르고 진하게
+                    urgency = 1.0 - remaining / REGEN_WARNING_SECONDS
+                    pulse = 0.5 + 0.5 * math.sin(self.battle_elapsed * (6.0 + 10.0 * urgency))
+                    layout.draw(name, "silhouette", REGEN_PULSE_RGB, round((60 + 120 * urgency) * pulse + 30))
                 continue
             # 사슬: 팔 가운데에서 그 아래 땅으로 — 떠 있는 팔이 대좌에 묶여 있다
             start = pico(layout.center(name))
             anchor = pico(layout.chain_anchor(name))
-            draw_chain_line(*start, *anchor, scale * 1.4)
+            regen_left = self.regen_fx.get(name)
+            if regen_left is not None:
+                # 재생 순간: 땅에서 사슬이 팔까지 다시 뻗어 오른다 (감기는 연출)
+                grow = 1.0 - regen_left / REGEN_FX_TIME
+                reach = (anchor[0] + (start[0] - anchor[0]) * grow, anchor[1] + (start[1] - anchor[1]) * grow)
+                draw_chain_line(*reach, *anchor, scale * 1.4)
+            else:
+                draw_chain_line(*start, *anchor, scale * 1.4)
             chains[side] = (start, anchor)
-            layout.draw(name, color=tint)
+            layout.draw(name, color=tints.get(name))
             if flash:
                 layout.draw(name, "silhouette", BOSS_SPRITE_FLASH_RGB, 170)
+            if regen_left is not None:
+                layout.draw(name, "silhouette", BOSS_SPRITE_FLASH_RGB, round(220 * regen_left / REGEN_FX_TIME))
         return {
             "eye": core,
             "core": (core[0], core[1], 34 * scale),
