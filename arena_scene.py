@@ -1640,6 +1640,12 @@ class ArenaScene:
         record = self.battle_record()
         self.run_state.record_battle(record)
         self.battle_finished = True  # 한 번만 전환한다
+        if self.run_state.is_final_boss(self.boss_id):
+            # 최종 보스 — 추격 없이 엔딩
+            from ending_scene import EndingScene
+
+            self.scene_manager.change_scene(EndingScene(self.scene_manager, self.run_state))
+            return
         # 봉인 직후, 봉인이 깨지기 전에 다음 방으로 달린다 (추격 구간 → 결과·기술 선택 → 다음 보스전).
         #   체력은 이번 전투에서 남은 만큼 들고 간다 (다음 보스전 시작 때 가득 찬다)
         self.scene_manager.change_scene(

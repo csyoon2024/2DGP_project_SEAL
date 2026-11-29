@@ -31,8 +31,8 @@ SKILL_POOL = (
     Skill("ward", "결계", "피격 시 밀리는\n게이지가 줄어든다"),
 )
 SKILL_CHOICE_COUNT = 3
-# 전투 순서. 마지막 보스를 잡은 뒤에는 마지막 보스를 다시 띄운다 (보스가 더 생기면 여기에 추가)
-BOSS_ORDER = (1, 2)
+# 전투 순서. 마지막(최종) 보스를 잡으면 엔딩 화면으로 간다 (보스가 더 생기면 여기에 추가)
+BOSS_ORDER = (1, 2, 3)
 
 
 @dataclass
@@ -52,6 +52,10 @@ class RunState:
 
     def next_boss_id(self):
         return BOSS_ORDER[min(self.battles_cleared, len(BOSS_ORDER) - 1)]
+
+    @staticmethod
+    def is_final_boss(boss_id):
+        return boss_id == BOSS_ORDER[-1]
 
     def record_battle(self, record):
         self.records.append(record)
