@@ -33,14 +33,19 @@ python main.py
 
 ### Sound
 
-효과음 22개(wav)는 `assets/sfx/`에 들어 있고, `make_sfx.py`가 표준 라이브러리만으로 만든다
-(22050Hz·16비트·모노, 씨앗 고정이라 다시 돌려도 같은 파일). 소리를 고쳤으면 다시 만든다.
+효과음 24개(wav)는 `assets/sfx/`에 들어 있다. 16개는 `make_sfx.py`가 표준 라이브러리만으로
+합성하고(22050Hz·16비트·모노, 씨앗 고정이라 다시 돌려도 같은 파일), 8개(기본 공격 칼바람 둘,
+강공격 휘두름, 기본·강공격 적중, 보스 착탄, 회피, 부위 파괴)는 `tools/import_sfx.py`가
+`assets/sfx_src/`의 녹음 mp3에서 앞쪽 무음을 자르고 길이를 맞춰 만든다 (부위 파괴는 합성 사슬
+끊김 위에 돌 무너지는 녹음을 얹는다). 배경음은 `assets/music/ambience.mp3`를 `music.py`가
+게임 내내 반복한다. 소리를 고쳤으면 둘 다 다시 돌린다.
 메뉴 소리(이동·결정·일시정지)와 징글(게임 시작, 봉인 의식 결과 2겹 이상 / 0~1겹, 쓰러짐, 엔딩),
 봉인 완료 소리는 어두운 분위기에 맞춰 낮은 종·단조 화음·쇠사슬 소리로 합성한다
 (가장 낮은 음도 110Hz 안팎 — 노트북 스피커에서도 들리게).
 
 ```powershell
 python make_sfx.py
+python tools/import_sfx.py
 ```
 
 재생은 `sfx.py`가 한곳에서 맡는다. 게임 코드는 `sfx.play(이름)`으로 예약만 하고, 프레임마다
@@ -56,7 +61,7 @@ toggle invulnerability, `F4` to reset the player, and `H` with the panel open to
 test a hit. `F5` requests a phase jump, `[`/`]` adjust the debug gauge, `F6`
 cycles a forced pattern, and `F7` toggles a fixed random seed. Press `Esc` to
 pause (in fights, the seal rite, and the skill screen): continue, controls,
-sound effects on/off, back to title, or quit (the last two ask to confirm).
+sound effects on/off, music on/off, back to title, or quit (the last two ask to confirm).
 Boss 1 has two phases with slam, charge, shockwave, missile, and
 double-slam patterns. Push the shared gauge to the left to clear each phase.
 
