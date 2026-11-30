@@ -3152,10 +3152,11 @@ class ArenaScene:
 
     def draw_debug_panel(self):
         set_draw_color("actor_dark")
-        # 390 → 286: PHASE MOD·MOMENTUM·PARTS·BOSS 네 줄 / 286 → 234: STATS 두 줄 (26px씩)
-        draw_filled_rectangle(20, 234, 430, 700)
+        # 390 → 286: PHASE MOD·MOMENTUM·PARTS·BOSS 네 줄 / 286 → 234: STATS 두 줄 /
+        #   234 → 182: AIM·ZONES 두 줄 (26px씩). 폭 430 → 520: ZONES 줄이 길다
+        draw_filled_rectangle(20, 182, 520, 700)
         set_draw_color("rear_edge")
-        draw_rectangle(20, 234, 430, 700)
+        draw_rectangle(20, 182, 520, 700)
 
         if self.debug_font is None:
             font_path = os.path.join(
@@ -3181,7 +3182,13 @@ class ArenaScene:
             f"PHASE MOD  tel x{PHASE_MODIFIERS[self.boss_phase]['telegraph_scale']:.2f}  hit {PHASE_MODIFIERS[self.boss_phase]['hit_loss'] * SealGauge.GAUGE_CHANGE_SCALE:.3f}",
             f"PARTS      L {self.boss.part_durability['arm_l']}  R {self.boss.part_durability['arm_r']}"
             + (f"  A {self.boss.part_durability['armor']}" if self.boss.has_armor() else "")
-            + f"  aim {self.aimed_part() or '-'}  [F8/F9]",
+            + "  [F8/F9]",
+            # 조준: 지금 노리는 부위(사거리 밖이면 -), 기억한 부위(히스테리시스), 플레이어 논리 x
+            f"AIM        {self.aimed_part() or '-'}  keep {self.aim_memory or '-'}  x {self.player_logical_x:6.1f}",
+            "ZONES      L {:.0f}-{:.1f}  C {:.1f}-{:.1f}  R {:.1f}-{:.0f}  hyst {}".format(
+                *(lambda e: (e[0], e[1], e[1], e[2], e[2], e[3]))(self.boss.zone_edges()),
+                boss_module.AIM_HYSTERESIS,
+            ),
             f"BOSS       {self.boss_id}  rage x{self.boss.rage_scale():.2f}  [F10 switch]"
             + (f"  regen {self.regen_status()}" if self.regen_status() else ""),
             f"MOMENTUM   {self.momentum}/{SealGauge.MOMENTUM_MAX}  gain B {self.seal_gauge.attack_gain('basic', self.momentum):.0%} H {self.seal_gauge.attack_gain('heavy', self.momentum):.0%}",
