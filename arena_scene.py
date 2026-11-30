@@ -1990,7 +1990,11 @@ class ArenaScene:
         self.attack_elapsed = 0.0
         self.attack_hit_registered = False
         self.attack_count += 1
-        sfx.play("attack_swing")
+        if attack_type == "basic":
+            # 칼바람 두 가지를 번갈아 — 연타가 같은 소리로 반복되지 않게
+            sfx.play("attack_swing" if self.attack_count % 2 else "attack_swing_b")
+        else:
+            sfx.play("heavy_swing")
 
     def resolve_attack_hit(self):
         if self.player_lane != "platform_1":
