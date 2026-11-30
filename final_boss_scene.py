@@ -68,7 +68,7 @@ FINAL_INDEX = 2
 # 보스마다 따로 가지는 상태 — focused가 self의 같은 이름 속성과 주고받는다
 SLOT_FIELDS = (
     "boss", "boss_id", "boss_geometry", "boss_eye_screen", "boss_hit_timer", "regen_fx", "part_fx",
-    "boss_draw_scale", "boss_draw_alpha", "boss_draw_white",
+    "boss_draw_scale", "boss_draw_alpha", "boss_draw_white", "aim_memory",
 )
 
 
@@ -132,6 +132,7 @@ class FinalBossScene(ArenaScene):
             "boss_draw_scale": draw_scale,
             "boss_draw_alpha": draw_alpha,
             "boss_draw_white": 0,
+            "aim_memory": None,  # 보스마다 따로 — 노리던 부위 기억 (히스테리시스)
         }
 
     # --- 보스 갈아 끼우기 ------------------------------------------------------

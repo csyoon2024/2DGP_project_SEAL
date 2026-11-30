@@ -1545,6 +1545,8 @@ class ArenaScene:
         self.run_state = run_state
         # 1 = 보스 1, 2 = 보스 2 (핵이 장갑에 덮여 있다). 디버그 F10으로 바꿀 수 있다
         self.boss_id = boss_id
+        # 지금 노리고 있는 부위 — 경계 히스테리시스용 (조준 표시와 타격 판정이 같이 쓴다)
+        self.aim_memory = None
         # 방 분위기(ROOM_MOOD)를 정하는 보스 번호. boss_id와 달리 최종 보스전의 보스 자리 바꾸기에도 그대로다
         self.mood_boss_id = boss_id
         # 전투 기록 (InterludeScene에 넘긴다). 판정에는 쓰지 않는다
@@ -2035,8 +2037,12 @@ class ArenaScene:
         """플레이어 논리 x로 정한 맞을 부위. 핵(몸통)은 정면 구역에서만, 좌우는 항상 팔이다.
 
         팔이 부서져도 그 구역은 핵이 되지 않는다 — 부서진 팔에 맞으면 아무 일도 없다.
+        경계에는 히스테리시스(boss.AIM_HYSTERESIS)가 걸린다 — 한번 노린 부위는 경계를 15 넘어서야
+        바뀐다. 조준 표시(aimed_part)와 타격(strike_boss)이 모두 여기를 거쳐 늘 같은 부위를 본다.
+        같은 x에서 여러 번 불러도 결과가 같다 (기억한 부위를 돌려받으면 그대로 남는다).
         """
-        return self.boss.part_at(self.player_logical_x)
+        self.aim_memory = self.boss.part_at(self.player_logical_x, self.aim_memory)
+        return self.aim_memory
 
     def aimed_part(self):
         """조준 표시용 — 앞줄에서 공격이 닿는 거리일 때만 부위 이름, 아니면 None."""
