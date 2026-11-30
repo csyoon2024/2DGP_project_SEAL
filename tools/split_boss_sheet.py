@@ -17,7 +17,9 @@
 보스 2(boss2_normal.png, 같은 6×6칸 배치의 대기 동작): 몸통 + 떠 있는 덩어리 네 개
 (위쪽 큰 주먹 둘, 아래쪽 작은 집게 둘).
   - 큰 주먹 둘 = 팔 레이어 (화면 왼쪽 arm_l, 오른쪽 arm_r) — 패턴을 휘두르고 부서지는 부위
-  - 작은 집게 둘 = 몸통 레이어에 붙인다 (제자리에 떠 있는 장식, 포즈를 따로 받지 않는다)
+  - 작은 집게 둘 = 몸통 레이어에 붙인다 (포즈를 따로 받지 않는다). 원본은 아래쪽 팔 마디와
+    27~46px 떨어져 떠 있어 팔이 끊겨 보이므로, 집게를 claw_shift만큼 안쪽으로 옮겨 마디 끝에
+    붙이고 몸통 뒤로 끼워 넣는다 (몸통 픽셀이 앞)
   - 좌우가 대칭이라 반전하지 않는다
   출력: boss2_body.png, boss2_arm_l.png, boss2_arm_r.png, boss2_layers.json
 
@@ -103,10 +105,9 @@ def classify_boss2(comps):
     big = sorted((c for c in comps if c["count"] >= SPECK_MAX), key=lambda c: -c["count"])
     body = big[0]
     fists = sorted(big[1:3], key=lambda c: c["cx"])  # 몸통 다음 큰 둘 = 주먹, 왼쪽부터
-    claws = big[3:5]  # 그다음 둘 = 집게 → 몸통
-    role = {body["label"]: "body", fists[0]["label"]: "arm_l", fists[1]["label"]: "arm_r"}
-    for claw in claws:
-        role[claw["label"]] = "body"
+    claws = sorted(big[3:5], key=lambda c: c["cx"])  # 그다음 둘 = 집게 → 몸통 (옮겨서 붙인다)
+    role = {body["label"]: "body", fists[0]["label"]: "arm_l", fists[1]["label"]: "arm_r",
+            claws[0]["label"]: "claw_l", claws[1]["label"]: "claw_r"}
     return attach_specks(comps, role, [body, *fists, *claws])
 
 
@@ -136,7 +137,10 @@ def attach_specks(comps, role, anchors):
 SHEETS = {
     "boss1": {"source": "Boss_smash.png", "prefix": "boss", "flip": True, "classify": classify, "core_reach": 90},
     "boss2": {"source": "boss2_normal.png", "prefix": "boss2", "flip": False, "classify": classify_boss2,
-              "core_reach": 130},
+              "core_reach": 130,
+              # 집게를 옮기는 양 (칸 px). 가장 가까운 점 사이 틈(왼쪽 +42,+18 / 오른쪽 −28,−12)보다
+              #   조금 더 — 집게 손잡이가 팔 마디 끝 뒤로 살짝 들어가 이어져 보인다
+              "claw_shift": {"claw_l": (46, 14), "claw_r": (-34, -8)}},
 }
 
 
@@ -144,6 +148,8 @@ def main(kind="boss1"):
     config = SHEETS[kind]
     data, width, height, pitch = load_rgba(os.path.join(ROOT, config["source"]))
     layers = {name: bytearray(len(data)) for name in ("body", "arm_l", "arm_r")}
+    claw_layer = bytearray(len(data))  # 옮긴 집게 — 다 만든 뒤 몸통 뒤에 깐다
+    claw_shift = config.get("claw_shift", {})
     meta = {"cell": [CELL_W, CELL_H], "columns": COLUMNS, "frames": []}
     for frame in range(COLUMNS * ROWS):
         col, row = frame % COLUMNS, frame // COLUMNS
@@ -166,10 +172,21 @@ def main(kind="boss1"):
                 if name is None:
                     continue
                 mx = CELL_W - 1 - x if config["flip"] else x  # 보스 1만 좌우 반전
-                d = src_row + (cx + mx) * 4
-                layers[name][d:d + 4] = data[o:o + 4]
-                b = boxes.setdefault(name, [mx, y, mx, y])
-                b[0] = min(b[0], mx); b[1] = min(b[1], y); b[2] = max(b[2], mx); b[3] = max(b[3], y)
+                my = y
+                target = layers.get(name)
+                if name in claw_shift:
+                    dx, dy = claw_shift[name]
+                    mx, my = mx + dx, y + dy
+                    if not (0 <= mx < CELL_W and 0 <= my < CELL_H):
+                        continue
+                    target, name = claw_layer, "body"
+                d = (cy + my) * pitch + (cx + mx) * 4
+                target[d:d + 4] = data[o:o + 4]
+                if target is claw_layer:
+                    continue  # 집게는 경계 상자·발 위치에 넣지 않는다 (좌우로 다르게 옮겨 발이 치우치지 않게)
+                y_box = my
+                b = boxes.setdefault(name, [mx, y_box, mx, y_box])
+                b[0] = min(b[0], mx); b[1] = min(b[1], y_box); b[2] = max(b[2], mx); b[3] = max(b[3], y_box)
                 if name == "body":
                     r, g, bl = data[o], data[o + 1], data[o + 2]
                     if r > 120 and r > g + 30 and r > bl + 30:  # 붉은 빛 (핵·혈관)
@@ -181,6 +198,11 @@ def main(kind="boss1"):
         core = [sum(x for x, _ in near) / len(near), sum(y for _, y in near) / len(near)] if near else None
         meta["frames"].append({"boxes": boxes, "core": core})
         print(frame, {k: tuple(v) for k, v in boxes.items()}, "core", core and [round(v) for v in core])
+    # 옮긴 집게를 몸통 뒤에 깐다 (몸통이 비어 있는 곳만 채운다)
+    body = layers["body"]
+    for i in range(3, len(body), 4):
+        if body[i] == 0 and claw_layer[i] > 0:
+            body[i - 3:i + 1] = claw_layer[i - 3:i + 1]
     # 발: 몸통 경계 상자 아래 가운데의 평균 (모든 프레임에서 거의 같다)
     bottoms = [f["boxes"]["body"][3] for f in meta["frames"]]
     centers = [(f["boxes"]["body"][0] + f["boxes"]["body"][2]) / 2 for f in meta["frames"]]
