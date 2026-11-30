@@ -3163,10 +3163,10 @@ class ArenaScene:
     def draw_debug_panel(self):
         set_draw_color("actor_dark")
         # 390 → 286: PHASE MOD·MOMENTUM·PARTS·BOSS 네 줄 / 286 → 234: STATS 두 줄 /
-        #   234 → 182: AIM·ZONES 두 줄 (26px씩). 폭 430 → 520: ZONES 줄이 길다
-        draw_filled_rectangle(20, 182, 520, 700)
+        #   234 → 156: AIM·ZONES·REACH 세 줄 (26px씩). 폭 430 → 520: ZONES 줄이 길다
+        draw_filled_rectangle(20, 156, 520, 700)
         set_draw_color("rear_edge")
-        draw_rectangle(20, 182, 520, 700)
+        draw_rectangle(20, 156, 520, 700)
 
         if self.debug_font is None:
             font_path = os.path.join(
@@ -3199,6 +3199,8 @@ class ArenaScene:
                 *(lambda e: (e[0], e[1], e[1], e[2], e[2], e[3]))(self.boss.zone_edges()),
                 boss_module.AIM_HYSTERESIS,
             ),
+            "REACH      {:.0f} ~ {:.0f}  (zones ± {})  {}".format(
+                *self.attack_range(), ATTACK_EDGE_MARGIN, "IN" if self.attack_reaches_boss() else "out"),
             f"BOSS       {self.boss_id}  rage x{self.boss.rage_scale():.2f}  [F10 switch]"
             + (f"  regen {self.regen_status()}" if self.regen_status() else ""),
             f"MOMENTUM   {self.momentum}/{SealGauge.MOMENTUM_MAX}  gain B {self.seal_gauge.attack_gain('basic', self.momentum):.0%} H {self.seal_gauge.attack_gain('heavy', self.momentum):.0%}",
