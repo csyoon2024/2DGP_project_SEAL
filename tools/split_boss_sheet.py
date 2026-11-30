@@ -14,19 +14,26 @@
   boss_body.png, boss_arm_l.png, boss_arm_r.png — 원본과 같은 칸 배치, 좌우 반전
   boss_layers.json — 프레임별 레이어 경계 상자, 핵(붉은 빛) 위치, 발 위치 (칸 좌표, 반전 후)
 
-사용: .venv/Scripts/python.exe tools/split_boss_sheet.py
+보스 2(boss2_normal.png, 같은 6×6칸 배치의 대기 동작): 몸통 + 떠 있는 덩어리 네 개
+(위쪽 큰 주먹 둘, 아래쪽 작은 집게 둘).
+  - 큰 주먹 둘 = 팔 레이어 (화면 왼쪽 arm_l, 오른쪽 arm_r) — 패턴을 휘두르고 부서지는 부위
+  - 작은 집게 둘 = 몸통 레이어에 붙인다 (제자리에 떠 있는 장식, 포즈를 따로 받지 않는다)
+  - 좌우가 대칭이라 반전하지 않는다
+  출력: boss2_body.png, boss2_arm_l.png, boss2_arm_r.png, boss2_layers.json
+
+사용: .venv/Scripts/python.exe tools/split_boss_sheet.py [boss1|boss2]   (생략하면 boss1)
 """
 
 import ctypes
 import json
 import os
+import sys
 from collections import deque
 
 import sdl2
 import sdl2.sdlimage as sdlimage
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SOURCE = os.path.join(ROOT, "Boss_smash.png")
 COLUMNS, ROWS = 6, 6
 CELL_W, CELL_H = 640, 360
 ALPHA_MIN = 16
@@ -87,9 +94,24 @@ def classify(comps):
     others = big[1:]
     metal = max(others, key=lambda c: c["cx"])
     stone = max((c for c in others if c is not metal), key=lambda c: c["count"])
-    role = {body["label"]: "body", metal["label"]: "metal", stone["label"]: "stone"}
+    # 반전 후 화면 기준 이름: 돌 팔 → arm_r, 금속 팔 → arm_l
+    role = {body["label"]: "body", metal["label"]: "arm_l", stone["label"]: "arm_r"}
+    return attach_specks(comps, role, [body, metal, stone])
+
+
+def classify_boss2(comps):
+    big = sorted((c for c in comps if c["count"] >= SPECK_MAX), key=lambda c: -c["count"])
+    body = big[0]
+    fists = sorted(big[1:3], key=lambda c: c["cx"])  # 몸통 다음 큰 둘 = 주먹, 왼쪽부터
+    claws = big[3:5]  # 그다음 둘 = 집게 → 몸통
+    role = {body["label"]: "body", fists[0]["label"]: "arm_l", fists[1]["label"]: "arm_r"}
+    for claw in claws:
+        role[claw["label"]] = "body"
+    return attach_specks(comps, role, [body, *fists, *claws])
+
+
+def attach_specks(comps, role, anchors):
     # 나머지(큰 잡티 포함)는 아래 부스러기 규칙으로 — 가까우면 붙이고 멀면 버린다
-    anchors = [body, metal, stone]
     for c in comps:
         if c["label"] in role:
             continue
@@ -109,11 +131,19 @@ def classify(comps):
     return role
 
 
-def main():
-    data, width, height, pitch = load_rgba(SOURCE)
+# 시트별 설정. core_reach: 핵을 찾는 높이(몸통 위끝에서 아래로 칸 px) —
+#   보스 2는 방패 가운데 세로로 긴 붉은 틈이 핵이라 더 깊이 보고, 배의 붉은 빛(위끝 +190 아래)은 뺀다
+SHEETS = {
+    "boss1": {"source": "Boss_smash.png", "prefix": "boss", "flip": True, "classify": classify, "core_reach": 90},
+    "boss2": {"source": "boss2_normal.png", "prefix": "boss2", "flip": False, "classify": classify_boss2,
+              "core_reach": 130},
+}
+
+
+def main(kind="boss1"):
+    config = SHEETS[kind]
+    data, width, height, pitch = load_rgba(os.path.join(ROOT, config["source"]))
     layers = {name: bytearray(len(data)) for name in ("body", "arm_l", "arm_r")}
-    # 반전 후 화면 기준 이름: 돌 팔 → arm_r, 금속 팔 → arm_l
-    rename = {"body": "body", "stone": "arm_r", "metal": "arm_l"}
     meta = {"cell": [CELL_W, CELL_H], "columns": COLUMNS, "frames": []}
     for frame in range(COLUMNS * ROWS):
         col, row = frame % COLUMNS, frame // COLUMNS
@@ -121,7 +151,7 @@ def main():
         labels, comps, hw = label_cell(data, pitch, cx, cy)
         if not comps:
             break
-        role = classify(comps)
+        role = config["classify"](comps)
         boxes = {}
         red_sum = []
         for y in range(CELL_H):
@@ -132,10 +162,10 @@ def main():
                 if data[o + 3] <= ALPHA_MIN:
                     continue
                 lab = labels[lrow + x // 2]
-                name = rename.get(role.get(lab)) if lab else None
+                name = role.get(lab) if lab else None
                 if name is None:
                     continue
-                mx = CELL_W - 1 - x  # 좌우 반전
+                mx = CELL_W - 1 - x if config["flip"] else x  # 보스 1만 좌우 반전
                 d = src_row + (cx + mx) * 4
                 layers[name][d:d + 4] = data[o:o + 4]
                 b = boxes.setdefault(name, [mx, y, mx, y])
@@ -147,7 +177,7 @@ def main():
         # 핵: 몸통 위쪽 가운데 축 근처의 붉은 픽셀 중심 (혈관은 몸통 아래·옆으로 퍼져 있다)
         bx0, by0, bx1, by1 = boxes["body"]
         axis = (bx0 + bx1) / 2
-        near = [(x, y) for x, y in red_sum if abs(x - axis) < 40 and y < by0 + 90]
+        near = [(x, y) for x, y in red_sum if abs(x - axis) < 40 and y < by0 + config["core_reach"]]
         core = [sum(x for x, _ in near) / len(near), sum(y for _, y in near) / len(near)] if near else None
         meta["frames"].append({"boxes": boxes, "core": core})
         print(frame, {k: tuple(v) for k, v in boxes.items()}, "core", core and [round(v) for v in core])
@@ -155,16 +185,16 @@ def main():
     bottoms = [f["boxes"]["body"][3] for f in meta["frames"]]
     centers = [(f["boxes"]["body"][0] + f["boxes"]["body"][2]) / 2 for f in meta["frames"]]
     meta["foot"] = [sum(centers) / len(centers), max(bottoms)]
-    with open(os.path.join(ROOT, "boss_layers.json"), "w", encoding="utf-8") as fp:
+    with open(os.path.join(ROOT, f"{config['prefix']}_layers.json"), "w", encoding="utf-8") as fp:
         json.dump(meta, fp, indent=1)
     for name, buf in layers.items():
         surf = sdl2.SDL_CreateRGBSurfaceWithFormatFrom(
             (ctypes.c_ubyte * len(buf)).from_buffer(buf), width, height, 32, pitch,
             sdl2.SDL_PIXELFORMAT_ABGR8888,
         )
-        sdlimage.IMG_SavePNG(surf, os.path.join(ROOT, f"boss_{name}.png").encode("utf-8"))
+        sdlimage.IMG_SavePNG(surf, os.path.join(ROOT, f"{config['prefix']}_{name}.png").encode("utf-8"))
     print("foot", meta["foot"])
 
 
 if __name__ == "__main__":
-    main()
+    main(sys.argv[1] if len(sys.argv) > 1 else "boss1")
