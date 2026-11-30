@@ -119,6 +119,25 @@ ARMOR_RGB = (78, 84, 108)
 ARMOR_EDGE_RGB = (150, 158, 186)
 ARMOR_SHARD_RGB = (176, 182, 206)
 ARMOR_BREAK_SHAKE = (22, 0.45)  # 장갑이 깨지는 순간 — 팔 파괴(18, 0.35)보다 크게
+# 보스 2 각성 연출 — 방패(장갑)가 깨져 2페이즈로 넘어가는 순간. 연출 전용 (판정·게이지와 무관).
+#   보스는 이 동안 각성 상태(boss.begin_awakening_demo)라 공격하지 않는다
+AWAKEN_FX_TIME = 2.0  # 전체 길이 — 보스의 각성 대기(AWAKENING_DEMO_DURATION 2.0초)와 맞춘다
+AWAKEN_ROAR_AT = 0.45  # 깨진 뒤 포효까지 — 부위 파괴음(0.5초)이 거의 끝날 때 이어받는다
+AWAKEN_ROAR_SHAKE = (16, 0.9)  # 포효: 파괴 흔들림보다 약하지만 길게 — 땅이 울린다
+AWAKEN_RING_TIMES = (0.45, 0.70, 0.95)  # 핵에서 퍼지는 붉은 충격파 고리가 나는 시각
+AWAKEN_RING_LIFE = 0.65  # 고리 하나가 퍼져 사라지는 시간
+AWAKEN_RING_RADIUS = 900  # 고리가 다 퍼졌을 때 가로 반지름 (화면 px, 줌 1 기준) — 화면 밖까지
+AWAKEN_RAY_COUNT = 12  # 핵에서 뻗는 붉은 빛줄기 수
+AWAKEN_RAY_LENGTH = 760  # 빛줄기 길이 (화면 px, 줌 1 기준)
+AWAKEN_RAY_SPIN = 0.6  # 빛줄기가 도는 속도 (rad/초) — 천천히 돌아 살아 있는 느낌
+AWAKEN_RGB = (255, 46, 40)
+AWAKEN_HOT_RGB = (255, 170, 120)  # 핵 한가운데 — 붉은빛보다 밝게
+AWAKEN_SCREEN_RGB = (120, 0, 10)  # 화면 전체를 물들이는 핏빛
+AWAKEN_SCREEN_ALPHA = 90  # 포효 순간 최대 — 보스·플레이어가 가려지지 않을 만큼
+AWAKEN_BODY_GLOW_ALPHA = 150  # 보스 실루엣을 붉게 덮는 최대 세기 (포효 동안 맥동)
+# 각성 뒤에도 보스 2 핵이 은은하게 맥동한다 (방패가 없어진 핵이 드러나 있다는 걸 계속 보여 준다)
+AWAKEN_EMBER_ALPHA = (60, 120)  # 맥동 최소·최대 알파
+AWAKEN_EMBER_HZ = 1.2
 # 부위별 스프라이트 색 (원래 색에 곱한다, None = 원래 색). 보스 1 시트로 그릴 때만 쓴다.
 #   보스 3: 몸통은 보스 2(보랏빛), 왼팔은 보스 1(원래 돌 색), 오른팔은 보스 2 —
 #   앞서 봉인한 보스들의 부위를 이어 붙인 존재라 팔 색이 서로 다르다
@@ -646,6 +665,29 @@ def draw_radial_glow(center_x, center_y, radius_x, radius_y, rgb, alpha, segment
         [(center_x, center_y)] + ring,
         [tuple(rgb) + (alpha,)] + [tuple(rgb) + (0,)] * (segments + 1),
     )
+
+
+def _smooth(t):
+    t = max(0.0, min(t, 1.0))
+    return t * t * (3.0 - 2.0 * t)
+
+
+def draw_ring(center_x, center_y, radius_x, radius_y, width, rgb, alpha, segments=40):
+    """타원 고리 — 가운데 선이 진하고 안팎으로 투명해지는 띠 (충격파)."""
+    solid = tuple(rgb) + (alpha,)
+    clear = tuple(rgb) + (0,)
+
+    def point(index, grow):
+        a = 2 * math.pi * index / segments
+        return (center_x + (radius_x + grow) * math.cos(a), center_y + (radius_y + grow * 0.42) * math.sin(a))
+
+    for index in range(segments):
+        nxt = index + 1
+        for edge in (-width / 2, width / 2):
+            draw_polygon(
+                (point(index, 0), point(nxt, 0), point(nxt, edge), point(index, edge)),
+                (solid, solid, clear, clear),
+            )
 
 
 def draw_soft_panel(left, bottom, right, top, feather, rgb, alpha):
@@ -1571,6 +1613,9 @@ class ArenaScene:
         self.part_fx = {}
         # 파괴 연출: 흰 화면 플래시 남은 시간, "○○ 봉인" 글자 (줄 목록, 남은 시간)
         self.break_flash_timer = 0.0
+        # 보스 2 각성 연출 남은 시간, 포효를 냈는지 (방패가 깨질 때 시작)
+        self.awaken_fx_timer = 0.0
+        self.awaken_roared = False
         self.seal_banner_lines = []
         self.seal_banner_timer = 0.0
         # 히트스톱 남은 시간 — 0보다 크면 update가 게임 로직을 건너뛴다 (연출 타이머만 돈다)
@@ -2106,7 +2151,13 @@ class ArenaScene:
         self.trigger_hitstop("part_break")
         self.break_flash_timer = BREAK_SCREEN_FLASH_TIME
         if part == "armor":
-            self.show_seal_banner(["장갑 파괴", "핵이 드러났다"])
+            if self.boss_phase == 1:
+                # 2페이즈로 넘어가는 순간 — 각성 연출
+                self.show_seal_banner(["방패 파괴", "핵이 드러났다 — 거상이 각성한다"])
+                self.awaken_fx_timer = AWAKEN_FX_TIME
+                self.awaken_roared = False
+            else:
+                self.show_seal_banner(["장갑 파괴", "핵이 드러났다"])
             self.on_armor_broken()
             return
         self.part_fx.setdefault(part, {"hit": 0.0, "recoil": 0.0, "dir": self.facing_direction})
@@ -2340,6 +2391,7 @@ class ArenaScene:
         self.update_camera(fixed_delta)
         self.break_flash_timer = max(0.0, self.break_flash_timer - fixed_delta)
         self.seal_banner_timer = max(0.0, self.seal_banner_timer - fixed_delta)
+        self.update_awaken_fx(fixed_delta)
         if self.hitstop_timer > 1e-9:  # 부동소수 오차로 한 프레임 더 멈추지 않게
             # 히트스톱: 게임 로직(플레이어·보스·게이지·시간)과 파편은 멈추고, 흔들림·번쩍임만 돈다
             self.hitstop_timer = max(0.0, self.hitstop_timer - fixed_delta)
@@ -2438,6 +2490,27 @@ class ArenaScene:
                 self.lane_transition_elapsed = 0.0
 
         self.update_encounter(fixed_delta)
+
+    def update_awaken_fx(self, fixed_delta):
+        if self.awaken_fx_timer <= 0:
+            return
+        self.awaken_fx_timer = max(0.0, self.awaken_fx_timer - fixed_delta)
+        if not self.awaken_roared and self.awaken_elapsed() >= AWAKEN_ROAR_AT - 1e-9:
+            self.awaken_roared = True
+            sfx.play("awaken_roar")
+            self.trigger_screen_shake(*AWAKEN_ROAR_SHAKE)
+
+    def awaken_elapsed(self):
+        return AWAKEN_FX_TIME - self.awaken_fx_timer
+
+    def awaken_strength(self):
+        """각성 연출 세기 0~1: 포효 직전에 차오르고 끝 0.6초에 걸쳐 꺼진다. 연출이 없으면 0."""
+        if self.awaken_fx_timer <= 0:
+            return 0.0
+        e = self.awaken_elapsed()
+        rise = _smooth((e - (AWAKEN_ROAR_AT - 0.15)) / 0.2)
+        fall = 1.0 - _smooth((e - (AWAKEN_FX_TIME - 0.6)) / 0.6)
+        return rise * fall
 
     def update_hitstop_fx(self, fixed_delta):
         """히트스톱 중에도 도는 연출 타이머 (멈춘 화면이 흔들리고 번쩍이게)."""
@@ -2612,6 +2685,7 @@ class ArenaScene:
         self.draw_boss_backdrop()
         draw_pedestal()
         self.draw_boss()
+        self.draw_awaken_fx()
 
         draw_lane("platform_1", "front_lane", "front_edge", 8)
         draw_lane("platform_2", "rear_lane", "rear_edge", 10)
@@ -2795,9 +2869,60 @@ class ArenaScene:
 
         DRAW_OFFSET_X = 0
         DRAW_OFFSET_Y = 0
+        self.draw_awaken_screen_tint()
         self.draw_break_screen_flash()
         self.draw_seal_banner()
         self.draw_game_end_fade()
+
+    def draw_awaken_fx(self):
+        """보스 2 각성: 핵에서 붉은 빛줄기가 돌며 뻗고, 충격파 고리가 화면 밖까지 퍼진다."""
+        strength = self.awaken_strength()
+        core = (self.boss_geometry or {}).get("core")
+        if strength <= 0 or core is None:
+            return
+        x, y, radius = core
+        e = self.awaken_elapsed()
+        flicker = 0.85 + 0.15 * math.sin(e * 41.0)
+        # 빛줄기 — 핵에서 가늘게 시작해 끝으로 넓어지며 투명해지는 삼각형
+        length = AWAKEN_RAY_LENGTH * view_zoom * (0.6 + 0.4 * strength)
+        for index in range(AWAKEN_RAY_COUNT):
+            angle = index / AWAKEN_RAY_COUNT * math.tau + e * AWAKEN_RAY_SPIN
+            spread = 0.05 + 0.03 * math.sin(e * 5.0 + index * 1.7)
+            tip_l = (x + math.cos(angle - spread) * length, y + math.sin(angle - spread) * length)
+            tip_r = (x + math.cos(angle + spread) * length, y + math.sin(angle + spread) * length)
+            draw_polygon(
+                ((x, y), tip_l, tip_r),
+                (AWAKEN_RGB + (round(150 * strength * flicker),), AWAKEN_RGB + (0,), AWAKEN_RGB + (0,)),
+            )
+        # 충격파 고리
+        for start in AWAKEN_RING_TIMES:
+            t = (e - start) / AWAKEN_RING_LIFE
+            if not 0.0 <= t <= 1.0:
+                continue
+            ring_x = radius + AWAKEN_RING_RADIUS * view_zoom * (1.0 - (1.0 - t) ** 2)  # 빨리 퍼졌다 느려진다
+            width = (26 - 14 * t) * view_zoom
+            draw_ring(x, y, ring_x, ring_x * 0.42, width, AWAKEN_RGB, round(210 * (1.0 - t)))
+        # 핵 섬광 — 붉은 큰 발광 + 한가운데 밝은 심
+        draw_radial_glow(x, y, radius * (3.2 + 1.8 * strength), radius * (2.6 + 1.4 * strength),
+                         AWAKEN_RGB, round(220 * strength * flicker))
+        draw_radial_glow(x, y, radius * 1.3, radius * 1.1, AWAKEN_HOT_RGB, round(240 * strength))
+
+    def draw_awaken_screen_tint(self):
+        """각성 포효 동안 화면 전체가 핏빛으로 물든다 (포효 순간 가장 진하고 맥동한다)."""
+        strength = self.awaken_strength()
+        if strength <= 0:
+            return
+        pulse = 0.75 + 0.25 * math.sin(self.awaken_elapsed() * 14.0)
+        set_draw_rgb(*AWAKEN_SCREEN_RGB, round(AWAKEN_SCREEN_ALPHA * strength * pulse))
+        draw_filled_rectangle(0, 0, WIDTH, HEIGHT)
+
+    def awaken_body_glow(self):
+        """보스 실루엣을 붉게 덮을 알파 (각성 연출 중 맥동). 0이면 덮지 않는다."""
+        strength = self.awaken_strength()
+        if strength <= 0:
+            return 0
+        pulse = 0.6 + 0.4 * math.sin(self.awaken_elapsed() * 18.0)
+        return round(AWAKEN_BODY_GLOW_ALPHA * strength * pulse)
 
     def draw_break_screen_flash(self):
         if self.break_flash_timer <= 0:
@@ -3160,10 +3285,14 @@ class ArenaScene:
         """
         broken = {name for name in ("arm_l", "arm_r") if self.boss.part_broken(name)}
         kind = boss_sprite.kind_for_boss(self.boss_id)
+        pattern, state, progress = self.boss.current_pattern, self.boss.state, self.boss_state_progress()
+        if self.awaken_fx_timer > 0:
+            # 각성 연출 동안: 두 주먹을 치켜들고 떤다 (보스 2 전용 포즈, 보스 1 시트는 대기 자세)
+            pattern, state, progress = "awaken", "active", self.awaken_elapsed() / AWAKEN_FX_TIME
         pose = boss_sprite.compute_pose(
-            self.boss.current_pattern,
-            self.boss.state,
-            self.boss_state_progress(),
+            pattern,
+            state,
+            progress,
             self.battle_elapsed,  # 대기 숨쉬기 시계 (전투 시간)
             broken,
             head_lift,
@@ -3207,7 +3336,15 @@ class ArenaScene:
             layout.draw("body", "silhouette", BOSS_SPRITE_FLASH_RGB, PART_HIT_FLASH_ALPHA, offset_x=body_dx)
         if self.boss_draw_white > 0:
             layout.draw("body", "silhouette", BOSS_SPRITE_FLASH_RGB, self.boss_draw_white, offset_x=body_dx)
+        awaken_glow = self.awaken_body_glow()
+        if awaken_glow > 0:
+            layout.draw("body", "silhouette", AWAKEN_RGB, awaken_glow, offset_x=body_dx)
         core = pico(layout.core())
+        if self.boss.has_armor() and not self.boss.armor_intact() and not self.boss_defeated:
+            # 각성한 보스 2: 방패가 사라진 핵이 계속 은은하게 맥동한다
+            low, high = AWAKEN_EMBER_ALPHA
+            beat = 0.5 + 0.5 * math.sin(self.battle_elapsed * math.tau * AWAKEN_EMBER_HZ)
+            draw_radial_glow(*core, 70 * scale, 56 * scale, AWAKEN_RGB, round(low + (high - low) * beat))
         if eye_glow > 0:
             # 유도탄: 가슴의 붉은 핵이 밝아진다 (구체가 여기서 나간다)
             draw_radial_glow(*core, (20 + 40 * eye_glow) * scale, (18 + 34 * eye_glow) * scale,
@@ -3226,6 +3363,8 @@ class ArenaScene:
                     layout.draw(name, "silhouette", BREAK_RED_RGB, round(240 * glow * glow))
                 if self.boss_draw_white > 0:
                     layout.draw(name, "silhouette", BOSS_SPRITE_FLASH_RGB, self.boss_draw_white)
+                if awaken_glow > 0:
+                    layout.draw(name, "silhouette", AWAKEN_RGB, awaken_glow)
                 remaining = self.boss.regen_remaining(name, self.boss_phase)
                 if remaining is not None and remaining <= REGEN_WARNING_SECONDS:
                     # 보스 3 재생 예고: 붉게 맥동, 재생이 가까울수록 빠르고 진하게
@@ -3252,6 +3391,8 @@ class ArenaScene:
                 layout.draw(name, "silhouette", BOSS_SPRITE_FLASH_RGB, PART_HIT_FLASH_ALPHA, offset_x=arm_dx)
             if self.boss_draw_white > 0:
                 layout.draw(name, "silhouette", BOSS_SPRITE_FLASH_RGB, self.boss_draw_white, offset_x=arm_dx)
+            if awaken_glow > 0:
+                layout.draw(name, "silhouette", AWAKEN_RGB, awaken_glow, offset_x=arm_dx)
             if regen_left is not None:
                 layout.draw(name, "silhouette", BOSS_SPRITE_FLASH_RGB, round(220 * regen_left / REGEN_FX_TIME))
         return {

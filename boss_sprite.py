@@ -257,6 +257,8 @@ BOSS2_BACKHAND_REACH = 150  # 쓸어치며 오른쪽으로 옮기는 거리 (칸
 BOSS2_CHARGE_ANGLE = 30  # 돌진: 주먹을 바깥 뒤로 젖힌다
 BOSS2_BROKEN_ANGLE = 115  # 부서진 주먹: 바깥으로 쓰러져 몸 옆에 늘어진다
 BOSS2_BROKEN_SHIFT = (20, 20)  # 부서진 주먹을 바깥·아래로 (칸 px) — 몸통·집게와 덜 겹치게
+BOSS2_AWAKEN_ANGLE = 35  # 각성 포효: 주먹을 바깥으로 벌린다 (몸통을 활짝 드러내 핵이 보이게)
+BOSS2_AWAKEN_LIFT = 20  # 각성 포효: 위로 치켜든다 (칸 px)
 
 
 def _compute_pose_boss2(pattern, state, t, idle_time, broken, lift):
@@ -279,7 +281,14 @@ def _compute_pose_boss2(pattern, state, t, idle_time, broken, lift):
         """k 0 = 내리친 자세, 1 = 대기 자세."""
         arm(name, _lerp(BOSS2_SMASH_ANGLE, 0, k), 0, _lerp(BOSS2_SMASH_DROP, 0, k))
 
-    if pattern in ("slam", "slam_double") and state in ("telegraph", "active", "recovery"):
+    if pattern == "awaken":
+        # 각성 포효: 두 주먹을 치켜들어 바깥으로 벌리고 떤다. 끝 1/4에 대기 자세로 돌아온다
+        k = _ease(t / 0.2) * (1.0 - _ease((t - 0.75) / 0.25))
+        shiver = math.sin(t * 120.0) * 3.0 * k
+        for name in ("arm_l", "arm_r"):
+            arm(name, BOSS2_AWAKEN_ANGLE * k + shiver, 0, -BOSS2_AWAKEN_LIFT * k)
+        pose["body"][3] = -12 * k
+    elif pattern in ("slam", "slam_double") and state in ("telegraph", "active", "recovery"):
         # 오른 주먹: 예고 3/4 동안 치켜들고 마지막 1/4에 휘둘러 실행 시작에 착탄 (보스 1과 같은 박자)
         if state == "telegraph":
             if t < 0.75:
