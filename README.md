@@ -89,6 +89,12 @@ arms after 15 seconds (9 in its last phase), pulsing red for the last 3 seconds,
 so breaking an arm buys a window to hit the core. Defeating boss 3 shows the
 ending.
 
+Boss sprites are split into body / left arm / right arm layers by
+`tools/split_boss_sheet.py` (`boss1` from `Boss_smash.png`, `boss2` from
+`boss2_normal.png`; boss 2's two big fists are its arms and the small claws stay
+on the body). Bosses 1 and 3 use the boss 1 sheet; boss 2 uses its own sheet,
+and its attack poses are made by rotating the fists around the elbow.
+
 The final boss fight has three phases (`final_boss_scene.py`). In phase 1 the
 final boss stands dormant in the middle (only its core glows) while bosses 1 and
 2 stand on either side, keeping the arms you broke in their own fights (boss 2's
