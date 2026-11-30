@@ -13,6 +13,20 @@ python -m pip install -r requirements.txt
 python main.py
 ```
 
+### Sound
+
+효과음 10개는 `assets/sfx/`에 들어 있고, `make_sfx.py`가 표준 라이브러리만으로 만든다
+(22050Hz·16비트·모노, 씨앗 고정이라 다시 돌려도 같은 파일). 소리를 고쳤으면 다시 만든다.
+
+```powershell
+python make_sfx.py
+```
+
+재생은 `sfx.py`가 한곳에서 맡는다. 게임 코드는 `sfx.play(이름)`으로 예약만 하고, 프레임마다
+`sfx.flush()`가 모아서 낸다. 그래서 한 프레임에 같은 소리는 한 번만 난다. 부위 파괴·봉인은
+가장 크게 나고 울리던 소리를 끊고 혼자 선다. 볼륨 균형은 `sfx.VOLUMES`에서 조절한다.
+파일이 없거나 오디오 장치가 없으면 소리만 빠지고 게임은 그대로 돈다.
+
 Use the left/right arrows or `A`/`D` to move. Left-click for a basic attack,
 right-click for a heavy attack, either `Shift` key to dodge, and `Space` to switch platforms.
 The fight starts on the rear platform.
