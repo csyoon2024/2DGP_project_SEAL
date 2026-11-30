@@ -396,6 +396,14 @@ class FinalBossScene(ArenaScene):
             return None
         return super().aimed_part()
 
+    def draw_aim_foot_marker(self):
+        if not self.multi_boss:
+            super().draw_aim_foot_marker()
+            return
+        if self.stage == "allies":
+            with self.focused(self.nearest_index()):  # 노리는 건 가까운 쪽 합류 보스
+                super().draw_aim_foot_marker()
+
     def boss_homing_head(self):
         if self.multi_boss and self.focus_index == FINAL_INDEX:
             # 잠든 최종 보스: 머리는 그대로, 핵만 은은하게 맥동. 흡수 중엔 점점 밝아진다

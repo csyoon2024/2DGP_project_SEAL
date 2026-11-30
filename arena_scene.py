@@ -228,6 +228,19 @@ PATTERN_DISPLAY_NAMES = {
 }
 # 조준 표시 — 지금 공격하면 맞을 부위. 플레이어 강조색으로 윤곽과 발광
 AIM_RGB = (74, 158, 255)
+# 조준 강조 — 지금 노리는 부위를 포즈와 상관없이 전체 윤곽으로 빛나게, 플레이어 발밑에도 같은 색 마커.
+#   팔은 포즈마다 크게 움직이는데(충격파는 ±160px 밖) 판정 구역은 고정이라, 스프라이트 위치가 아니라
+#   이 표시를 보고 조준하게 만든다. 팔 = 주황(앞줄 강조색), 핵·장갑 = 하늘색 — 색만으로 구분된다
+AIM_ARM_RGB = (255, 107, 53)
+AIM_CORE_RGB = (120, 205, 255)
+AIM_BROKEN_RGB = (140, 142, 152)  # 부서진 팔을 노릴 때 — 맞아도 아무 일 없다는 걸 회색으로
+AIM_RIM_PX = 4  # 윤곽 두께 (화면 px, 줌 1 기준) — 실루엣을 8방향으로 이만큼 밀어 뒤에 깐다
+AIM_RIM_ALPHA = 235
+AIM_GLOW_ALPHA = (55, 105)  # 노리는 팔 전체를 덮는 은은한 빛 (맥동 최소·최대)
+AIM_GLOW_HZ = 2.5
+# 발밑 마커 반폭·반높이 (화면 px, 줌 1 기준) — 납작한 마름모. 발(반폭 ≈ 20px)보다 넓어야 양옆으로
+#   삐져나와 보인다 (16·6은 발에 가려 안 보였다)
+AIM_FOOT_HALF = (40, 11)
 PART_BAR_CELL = (7, 5, 2)  # 팔 내구도 칸 (폭, 높이, 간격 — 화면 px, 줌 배율 곱함)
 
 # 사망 패널티: 부활할 때 게이지를 보스 쪽으로 이만큼 민다 (게이지는 리셋하지 않고 이어받는다).
@@ -2727,6 +2740,7 @@ class ArenaScene:
         self.draw_impact_flash()
         self.draw_chain_shards()
         self.draw_chain_echo()
+        self.draw_aim_foot_marker()  # 예고 바닥 표시 위, 플레이어 아래 — 붉은 예고에 묻히지 않게
         self.draw_player_layer()
 
     def draw_boss_backdrop(self):
@@ -3362,6 +3376,9 @@ class ArenaScene:
         alpha = self.boss_draw_alpha
         # 핵에 맞으면 몸통이 번쩍이고 밀린다 (장갑은 draw_armor가 따로)
         body_dx = self.part_recoil_px("core")
+        aimed = self.aimed_part()
+        if aimed in ("core", "armor"):
+            self.draw_aim_rim(layout, "body", AIM_CORE_RGB, body_dx)
         layout.draw("body", color=tints.get("body"), alpha=alpha, offset_x=body_dx)
         if self.part_flashing("core"):
             layout.draw("body", "silhouette", BOSS_SPRITE_FLASH_RGB, PART_HIT_FLASH_ALPHA, offset_x=body_dx)
@@ -3387,6 +3404,8 @@ class ArenaScene:
             points = [pico(p) for p in layout.box_points(name)]
             arms[side] = points
             if name in broken:
+                if aimed == name:
+                    self.draw_aim_rim(layout, name, AIM_BROKEN_RGB, 0.0)
                 layout.draw(name, color=BOSS_SPRITE_BROKEN_RGB, alpha=alpha)
                 glow = self.part_break_glow(name)
                 if glow > 0:
@@ -3417,6 +3436,8 @@ class ArenaScene:
             else:
                 draw_chain_line(*start, *anchor, scale * 1.4, alpha)
             chains[side] = (start, anchor)
+            if aimed == name:
+                self.draw_aim_rim(layout, name, AIM_ARM_RGB, arm_dx)
             layout.draw(name, color=tints.get(name), alpha=alpha, offset_x=arm_dx)
             if self.part_flashing(name):
                 layout.draw(name, "silhouette", BOSS_SPRITE_FLASH_RGB, PART_HIT_FLASH_ALPHA, offset_x=arm_dx)
@@ -3517,14 +3538,17 @@ class ArenaScene:
             draw_line(*mid, x + math.cos(a) * length, y + math.sin(a) * length)
 
     def draw_aim_marker_sprite(self, geometry, aimed):
-        """스프라이트 보스용 조준 표시: 조준한 팔 실루엣을 파랗게 덮고, 핵이면 고리."""
+        """스프라이트 보스용 조준 표시: 노리는 팔 전체를 주황으로 맥동시키고, 핵이면 하늘색 고리.
+
+        윤곽선(draw_aim_rim)은 레이어보다 먼저 그려야 해서 draw_boss_sprite가 깐다.
+        """
         layout = geometry["layout"]
         if self.boss.armor_intact():
             self.draw_armor_aim(aimed == "armor")
         if aimed == "core":
             x, y, radius = geometry["core"]
-            draw_radial_glow(x, y, radius * 1.6, radius * 1.3, AIM_RGB, 120)
-            set_draw_rgb(*AIM_RGB, 230)
+            draw_radial_glow(x, y, radius * 1.6, radius * 1.3, AIM_CORE_RGB, 120)
+            set_draw_rgb(*AIM_CORE_RGB, 230)
             draw_polyline(
                 [
                     (x + math.cos(a) * radius, y + math.sin(a) * radius)
@@ -3540,10 +3564,46 @@ class ArenaScene:
             durability = self.boss.part_durability[name]
             damaged = durability < self.part_total(name)
             if aimed == name and not self.part_flashing(name):
-                # 번쩍이는 동안은 파란 덮개를 빼 흰색이 그대로 보이게 (0.06초)
-                layout.draw(name, "silhouette", AIM_RGB, 110, offset_x=self.part_recoil_px(name))
+                # 노리는 팔 전체가 빛난다 (포즈와 상관없이 그 팔 레이어 전부).
+                #   번쩍이는 동안은 덮개를 빼 흰색이 그대로 보이게 (0.06초)
+                low, high = AIM_GLOW_ALPHA
+                beat = 0.5 + 0.5 * math.sin(self.battle_elapsed * math.tau * AIM_GLOW_HZ)
+                layout.draw(name, "silhouette", AIM_ARM_RGB, round(low + (high - low) * beat),
+                            offset_x=self.part_recoil_px(name))
             if aimed == name or damaged:
                 self.draw_part_bar(name, (center_x, top - 14 * view_zoom), 0, bright=aimed == name)
+
+    def draw_aim_rim(self, layout, name, rgb, offset_x):
+        """레이어 실루엣을 8방향으로 조금씩 밀어 뒤에 깐다 → 그 레이어 전체에 윤곽이 생긴다.
+
+        레이어보다 먼저 그려야 한다 (레이어가 위를 덮어 바깥 테두리만 남는다).
+        """
+        if self.part_flashing(name if name != "body" else "core"):
+            return
+        r = AIM_RIM_PX * view_zoom
+        for dx, dy in ((r, 0), (-r, 0), (0, r), (0, -r), (r * 0.7, r * 0.7), (-r * 0.7, r * 0.7),
+                       (r * 0.7, -r * 0.7), (-r * 0.7, -r * 0.7)):
+            layout.draw(name, "silhouette", rgb, AIM_RIM_ALPHA, offset_x=offset_x + dx, offset_y=dy)
+
+    def aim_marker_rgb(self, part):
+        if part in ("arm_l", "arm_r"):
+            return AIM_BROKEN_RGB if self.boss.part_broken(part) else AIM_ARM_RGB
+        return AIM_CORE_RGB
+
+    def draw_aim_foot_marker(self):
+        """플레이어 발밑에 지금 노리는 부위 색의 작은 마름모 (팔 주황 / 핵 하늘색). 사거리 밖이면 없음."""
+        part = self.aimed_part()
+        if part is None:
+            return
+        rgb = self.aim_marker_rgb(part)
+        x, y = lane_point("platform_1", self.player_logical_x)
+        half_w = AIM_FOOT_HALF[0] * view_zoom
+        half_h = AIM_FOOT_HALF[1] * view_zoom
+        draw_radial_glow(x, y, half_w * 1.6, half_h * 2.2, rgb, 120)
+        diamond = ((x - half_w, y), (x, y - half_h), (x + half_w, y), (x, y + half_h))
+        draw_polygon(diamond, [rgb + (215,)] * 4)
+        set_draw_rgb(255, 255, 255, 210)
+        draw_polyline(list(diamond))
 
     def part_total(self, name):
         return dict((n, d) for n, _, _, d in self.boss.parts)[name]
@@ -3553,7 +3613,7 @@ class ArenaScene:
         x, y, radius = self.boss_geometry["core"]
         damaged = self.boss.part_durability["armor"] < self.part_total("armor")
         if aimed and not self.part_flashing("armor"):
-            draw_radial_glow(x, y, radius * 2.2, radius * 2.0, AIM_RGB, 110)
+            draw_radial_glow(x, y, radius * 2.2, radius * 2.0, AIM_CORE_RGB, 110)
             set_draw_rgb(170, 214, 255, 240)
             draw_polyline(self.armor_points(2 * view_zoom))
         if aimed or damaged:
