@@ -1,4 +1,5 @@
-"""효과음 생성기 — 표준 라이브러리(wave, struct, math, random)만으로 assets/sfx/*.wav 22개를 만든다.
+"""효과음 생성기 — 표준 라이브러리(wave, struct, math, random)만으로 assets/sfx/*.wav 16개를 만든다
+(나머지 녹음 소리는 tools/import_sfx.py).
 
     .venv/Scripts/python.exe make_sfx.py
 
@@ -510,13 +511,22 @@ SOUNDS = {
 }
 
 
+# 녹음 소리로 바꾼 것 — tools/import_sfx.py가 assets/sfx_src/의 mp3로 만든다.
+#   합성은 그대로 돌린다(노이즈 씨앗을 같은 순서로 써야 뒤 소리들이 그대로다). 파일만 쓰지 않는다
+IMPORTED = {"attack_swing.wav", "attack_hit.wav", "heavy_hit.wav", "dodge.wav", "impact.wav", "part_break.wav"}
+
+
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
+    written = 0
     for name, build in SOUNDS.items():
         samples = finish(build())
+        if name in IMPORTED:
+            continue
         write_wav(name, samples)
+        written += 1
         print(f"{name:20s} {len(samples) / SAMPLE_RATE * 1000:5.0f}ms")
-    print(f"{len(SOUNDS)}개 → {OUT_DIR}")
+    print(f"{written}개 → {OUT_DIR}  (녹음 소리 {len(IMPORTED)}개는 tools/import_sfx.py)")
 
 
 if __name__ == "__main__":
