@@ -4,7 +4,8 @@
     sfx.play("part_break")  # 이번 프레임에 낼 소리로 예약만 한다
     sfx.flush()             # 프레임마다 한 번 (GameFramework가 update 뒤에 부른다) — 실제 재생
 
-wav는 make_sfx.py가 assets/sfx/에 만든다. 오디오 장치가 없거나 파일이 없으면 그 소리만
+wav는 make_sfx.py가 assets/sfx/에 만든다. UI 소리와 징글(ogg)은 Kenney 에셋(CC0,
+assets/KENNEY_LICENSE.txt)에서 골라 같은 폴더에 넣었다. 오디오 장치가 없거나 파일이 없으면 그 소리만
 조용히 빠지고 게임은 그대로 돈다. load_all을 부르지 않은 상태(시뮬레이션·테스트)에서는
 play가 아무것도 하지 않으므로 게임 로직에는 영향이 없다.
 
@@ -40,7 +41,19 @@ VOLUMES = {
     "attack_swing": 40,    # 휘두를 때마다 — 적중음에 묻히는 정도로
     "dodge": 40,           # 회피도 자주 쓴다
     "lane_switch": 24,     # 가장 작게 — 발 디딤 정도의 존재감
+    # --- Kenney ogg (원본 크기가 제각각이라 측정한 최대 진폭에 맞춰 낮췄다) -------------
+    "ui_move": 48,          # 메뉴 항목 이동 (rollover2, 최대 0.81) — 자주 나니 작게
+    "ui_confirm": 72,       # 메뉴 결정 (click3, 최대 0.81)
+    "ui_pause": 56,         # 일시정지 열기·닫기 (metalLatch, 최대 1.0 — 쇳소리라 작게도 잘 들린다)
+    "game_start": 80,       # 타이틀에서 시작 — 칼을 뽑는 소리 (knifeSlice, 최대 0.79)
+    "jingle_seal_good": 92,  # 봉인 의식 결과 2겹 이상 — 올라가며 끝나는 짧은 곡 (STEEL02)
+    "jingle_seal_weak": 92,  # 봉인 의식 결과 0~1겹 — 내려가며 끝난다 (STEEL01)
+    "jingle_death": 96,     # 쓰러짐(페이즈 다시 시작) — 크게 떨어지는 곡 (STEEL12)
+    "jingle_ending": 96,    # 엔딩 화면 (STEEL10)
 }
+# 파일 확장자: 기본은 .wav, 여기 있는 것만 .ogg
+OGG = {"ui_move", "ui_confirm", "ui_pause", "game_start",
+       "jingle_seal_good", "jingle_seal_weak", "jingle_death", "jingle_ending"}
 
 # 같은 프레임에 이 소리가 나면 함께 예약된 소리 중 이것들은 뺀다 (이미 그 타격감을 품고 있다)
 COVERS = {
@@ -61,16 +74,17 @@ _sounds = {}
 _pending = set()
 _channels = []  # 지금까지 재생에 쓴 채널 번호 — 하이라이트가 시작될 때 끊을 대상
 _highlight_until = 0.0
+_muted = False  # 일시정지 메뉴의 "효과음 끄기"
 
 
 def load_all():
-    """assets/sfx/의 wav를 모두 읽는다. 실패한 파일은 건너뛴다 (오디오 장치가 없어도 죽지 않는다)."""
+    """assets/sfx/의 소리를 모두 읽는다. 실패한 파일은 건너뛴다 (오디오 장치가 없어도 죽지 않는다)."""
     try:
         import pico2d
     except Exception:
         return
     for name, volume in VOLUMES.items():
-        path = os.path.join(SFX_DIR, name + ".wav")
+        path = os.path.join(SFX_DIR, name + (".ogg" if name in OGG else ".wav"))
         if not os.path.exists(path):
             continue
         try:
@@ -83,8 +97,21 @@ def load_all():
 
 def play(name):
     """이번 프레임에 낼 소리로 예약한다. 같은 프레임에 여러 번 불러도 한 번만 난다."""
-    if name in _sounds:
+    if name in _sounds and not _muted:
         _pending.add(name)
+
+
+def set_muted(muted):
+    """효과음을 끄거나 켠다. 끌 때는 울리던 소리도 멈춘다."""
+    global _muted
+    _muted = muted
+    if muted:
+        _pending.clear()
+        _halt_all()
+
+
+def is_muted():
+    return _muted
 
 
 def flush():
