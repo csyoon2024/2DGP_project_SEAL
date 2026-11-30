@@ -14,6 +14,7 @@ from contextlib import contextmanager
 import arena_scene as arena
 from arena_scene import ArenaScene, logical_to_world_x
 from boss import BossController
+import sfx
 
 # (보스 id, 결박 자리 논리 x). 부위 구역도 자리만큼 옮겨 간다 — 보스 1 100~400, 보스 2 500~800.
 #   가운데 405~495는 어느 쪽에도 공격이 닿지 않는 틈이다
@@ -219,6 +220,7 @@ class ReSealScene(ArenaScene):
         for slot in self.slots:
             slot["boss"].reset_for_phase(self.boss_phase)
         self.trigger_screen_shake(*RESEAL_SEAL_SHAKE)
+        sfx.play("seal_complete")
 
     def resolve_attack_hit(self):
         if self.resealed:

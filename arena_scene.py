@@ -1926,6 +1926,8 @@ class ArenaScene:
         armor_stage: 이 타격이 보스 2 장갑 단계에서 일어났는가 — 그 단계에선 어떤 타격도
         게이지를 밀지 않으므로 팔 파괴 보상도 없다 (대신 장갑이 8 깎인다).
         """
+        # 장갑 파괴(보스 2의 1페이즈 끝)도 같은 소리 — 팔과 장갑이 한 타격에 같이 깨져도 한 번만 난다
+        sfx.play("part_break")
         if part == "armor":
             self.on_armor_broken()
             return
@@ -2293,8 +2295,10 @@ class ArenaScene:
                 self.seal_gauge.set_debug_value(0.5)
                 self.boss.reset_for_phase(2)
                 self.boss.begin_awakening_demo()
+                sfx.play("seal_complete")  # 1페이즈 클리어
             else:
                 self.boss_defeated = True
+                sfx.play("seal_complete")  # 보스 봉인
 
     @staticmethod
     def cue_boss_telegraph(boss):
