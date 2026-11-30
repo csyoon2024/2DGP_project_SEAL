@@ -68,7 +68,12 @@ DODGE_DISTANCE = 160
 DODGE_INVULNERABLE_DURATION = 0.2
 DODGE_COOLDOWN = 0.5
 BOSS_LOGICAL_X = PLAYER_LOGICAL_WIDTH / 2
-BOSS_HITBOX_HALF_WIDTH = 35
+BOSS_HITBOX_HALF_WIDTH = 35  # F2 디버그 그림용 (공격 사거리 판정에는 더는 쓰지 않는다 — ATTACK_EDGE_MARGIN)
+# 공격 사거리: 부위 구역 전체(가장 왼쪽 경계 ~ 가장 오른쪽 경계, 300~600)에 이만큼 더한 범위(270~630)에
+#   서 있으면 닿는다. 보스는 좌우가 아니라 화면 안쪽에 있고 플레이어는 앞을 향해 때리므로
+#   좌우 바라보는 방향(facing_direction)은 판정에 넣지 않는다 — 예전에는 핵 히트박스(±35)와
+#   바라보는 쪽 사거리(120)를 겹쳐 봐서, 팔 위에서 바깥쪽을 보고 때리면 헛쳤다
+ATTACK_EDGE_MARGIN = 30
 BASIC_ATTACK_DURATION = 0.25
 BASIC_ATTACK_REACH = 120
 HEAVY_ATTACK_DURATION = 0.70
@@ -2029,22 +2034,29 @@ class ArenaScene:
             sfx.play("heavy_swing")
 
     def resolve_attack_hit(self):
-        if self.player_lane != "platform_1":
+        return self.can_hit_boss()
+
+    def can_hit_boss(self):
+        """지금 공격하면 보스에 맞는가. 조준 표시(aimed_part)와 타격(resolve_attack_hit)이 함께 쓴다 —
+        표시가 뜨면 반드시 맞고, 안 뜨면 반드시 빗나간다."""
+        if self.player_lane != "platform_1" or self.lane_transition_target is not None:
             return False
-        return self.attack_reaches_boss()
+        return not self.boss_defeated and self.attack_reaches_boss()
+
+    def attack_range(self):
+        """공격이 닿는 플레이어 논리 x 범위 (왼쪽, 오른쪽) — 부위 구역 전체 + ATTACK_EDGE_MARGIN.
+
+        구역은 가운데 450 기준이라 part_at과 같은 양(boss.zone_shift)만큼 옮긴다.
+        """
+        shift = self.boss.zone_shift()
+        left = min(p[1] for p in self.boss.parts) + shift - ATTACK_EDGE_MARGIN
+        right = max(p[2] for p in self.boss.parts) + shift + ATTACK_EDGE_MARGIN
+        return left, right
 
     def attack_reaches_boss(self):
-        """지금 바라보는 쪽으로 공격하면 보스 판정에 닿는가 (레인 무관)."""
-        if self.facing_direction > 0:
-            attack_left = self.player_logical_x
-            attack_right = self.player_logical_x + BASIC_ATTACK_REACH
-        else:
-            attack_left = self.player_logical_x - BASIC_ATTACK_REACH
-            attack_right = self.player_logical_x
-
-        boss_left = self.boss.position_x - BOSS_HITBOX_HALF_WIDTH
-        boss_right = self.boss.position_x + BOSS_HITBOX_HALF_WIDTH
-        return attack_left <= boss_right and attack_right >= boss_left
+        """서 있는 자리가 공격 사거리 안인가. 바라보는 방향은 보지 않는다 (보스는 화면 안쪽에 있다)."""
+        left, right = self.attack_range()
+        return left <= self.player_logical_x <= right
 
     def attack_target_part(self):
         """플레이어 논리 x로 정한 맞을 부위. 핵(몸통)은 정면 구역에서만, 좌우는 항상 팔이다.
@@ -2058,10 +2070,8 @@ class ArenaScene:
         return self.aim_memory
 
     def aimed_part(self):
-        """조준 표시용 — 앞줄에서 공격이 닿는 거리일 때만 부위 이름, 아니면 None."""
-        if self.player_lane != "platform_1" or self.lane_transition_target is not None:
-            return None
-        if self.boss_defeated or not self.attack_reaches_boss():
+        """조준 표시용 — 앞줄에서 공격이 닿는 거리일 때만 부위 이름, 아니면 None (타격과 같은 판정)."""
+        if not self.can_hit_boss():
             return None
         return self.attack_target_part()
 

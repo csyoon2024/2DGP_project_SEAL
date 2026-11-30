@@ -58,9 +58,9 @@ def telegraph_duration(pattern, phase, extra_scale=1.0):
     return max(MIN_TELEGRAPH, PATTERNS[pattern]["telegraph"] * scale)
 # ---------------------------------------------------------------------------
 # 부위 파괴. 공격이 적중한 순간 플레이어의 논리 x가 어느 구역인지로 맞은 부위를 정한다.
-# 공격 가능 범위는 보스 중심 450 ± 155 = 295~605 (BASIC_ATTACK_REACH 120 + 보스 반폭 35).
-# 이름은 화면 기준 (보스 기준 좌우는 헷갈린다). 구역은 겹치지 않고, 295~300 / 600~605처럼
-# 구역 밖 끝자락은 가까운 팔로 친다 (part_at).
+# 공격 가능 범위는 부위 구역 전체 300~600 ± 30 = 270~630 (arena_scene.ATTACK_EDGE_MARGIN,
+# 바라보는 방향과 무관). 이름은 화면 기준 (보스 기준 좌우는 헷갈린다). 구역은 겹치지 않고,
+# 270~300 / 600~630처럼 구역 밖 끝자락은 가까운 팔로 친다 (part_at).
 #
 # 구역 경계는 숫자로 적지 않는다. 가운데(핵) 구역의 반폭 = 몸통이 화면에 그려지는 반폭을 논리 x로
 #   바꾼 값 + CORE_ZONE_MARGIN이고, 팔 구역은 그 바깥부터 ZONE_OUTER_HALF까지다. 몸통 반폭은
@@ -70,7 +70,7 @@ def telegraph_duration(pattern, phase, extra_scale=1.0):
 # 내구도 8: 기본 공격(1) 8회 또는 강공격(3) 3회. 그동안 게이지를 못 미는 대가로 적당한 길이
 # ---------------------------------------------------------------------------
 ZONE_CENTER = BOSS_HOME_X  # 구역 표의 기준 x (단독 전투의 보스 자리). 다른 자리의 보스는 part_at에서 옮겨 본다
-ZONE_OUTER_HALF = 150  # 팔 구역 바깥 끝 = 가운데 ± 150 (300~600 — 공격이 닿는 295~605 안쪽)
+ZONE_OUTER_HALF = 150  # 팔 구역 바깥 끝 = 가운데 ± 150 (300~600 — 공격은 여기서 ±30 더 닿는다)
 CORE_ZONE_MARGIN = 6  # 몸통 끝에서 이만큼 더 핵 — 몸통 가장자리를 정확히 때려도 핵이 맞게
 # 조준 히스테리시스: 한번 노린 부위는 경계를 이만큼(논리 x) 넘어서야 다른 부위로 바뀐다.
 #   조준 표시와 실제 판정이 같은 값을 쓴다 (경계에서 표시가 깜빡이지 않게)
@@ -429,13 +429,21 @@ class BossController:
 
         current: 지금 노리고 있는 부위 — 주면 경계에 히스테리시스(AIM_HYSTERESIS)가 걸린다.
         """
-        # 부위 구역은 가운데(450) 기준으로 적혀 있다 — 보스 자리만큼 옮겨서 본다
-        x = logical_x - (self.home_x - BOSS_HOME_X)
+        # 부위 구역은 가운데(450) 기준으로 적혀 있다 — 보스가 있는 자리만큼 옮겨서 본다
+        x = logical_x - self.zone_shift()
         return part_at_sticky(x, current, self.parts, self.part_broken)
+
+    def zone_shift(self):
+        """부위 구역(가운데 450 기준)을 지금 보스 자리로 옮기는 양. 보스가 움직이면 구역도 따라간다.
+
+        예전에는 결박된 자리(home_x) 기준이었다. 평소엔 position_x == home_x라 같고, 다른 건
+        최종 보스 흡수 연출(조작 불가)뿐이다. 공격 사거리(arena_scene.attack_reaches_boss)도 같은 값을 쓴다.
+        """
+        return self.position_x - BOSS_HOME_X
 
     def zone_edges(self):
         """구역 경계 x 네 개 (이 보스 자리 기준) — 디버그 표시용."""
-        shift = self.home_x - BOSS_HOME_X
+        shift = self.zone_shift()
         half = core_zone_half()
         return tuple(ZONE_CENTER + shift + d for d in (-ZONE_OUTER_HALF, -half, half, ZONE_OUTER_HALF))
 
