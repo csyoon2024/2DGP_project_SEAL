@@ -22,7 +22,7 @@ import pico2d
 import sdl2
 import sdl2.sdlimage as sdlimage
 
-ASSET_DIR = os.path.dirname(os.path.abspath(__file__))
+ASSET_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "sprites")  # src/ → 프로젝트 폴더/assets/sprites
 SHEET_COLUMNS = 6
 SOURCE_CELL = (640, 360)
 SOURCE_FOOT = (326, 332)  # 칸 안 발 중심 (왼쪽 위 기준)

@@ -13,6 +13,28 @@ python -m pip install -r requirements.txt
 python main.py
 ```
 
+### 폴더 구조
+
+```
+2DGP_project_SEAL/
+├─ main.py              실행 파일 — src/를 찾는 경로에 넣고 게임을 연다
+├─ audit.py             Git 활동 보고서 생성기 (수업 제공 — 맨 위에 있어야 한다)
+├─ git-audit-report.html  audit.py가 만든 보고서
+├─ PRD.md, BOSS1_SPEC.md, PATTERN_BALANCE.xlsx, *.pptx   기획·명세·발표 자료
+├─ src/                 게임 코드 (아래 설명에 나오는 *.py는 모두 여기)
+├─ assets/              게임이 읽는 파일
+│  ├─ sprites/          플레이어·보스 스프라이트, 보스 레이어 json
+│  │  └─ source/        보스 원본 시트 (tools/split_boss_sheet.py 입력)
+│  ├─ sfx/              효과음 wav (tools/make_sfx.py · tools/import_sfx.py가 만든다)
+│  ├─ sfx_src/          효과음 녹음 재료 mp3 (짧은 이름으로 복사본)
+│  ├─ music/            배경음
+│  └─ ui/               메뉴 테두리 (Kenney, 라이선스 assets/KENNEY_LICENSE.txt)
+├─ tools/               한 번 돌리는 도구 (합성 효과음 make_sfx, 녹음 효과음 변환, 보스 시트 분리)
+└─ resources/           내려받은 원본 묶음 — 게임은 직접 읽지 않는다
+   ├─ sound_originals/  원래 이름 그대로의 mp3
+   └─ kenney/           Kenney 에셋 묶음 (폴더 + zip)
+```
+
 ### Hit feedback
 
 타격 연출 수치는 모두 `arena_scene.py` 위쪽의 "타격 피드백"과 "부위 파괴 연출" 상수에 모여 있다.
@@ -33,7 +55,7 @@ python main.py
 
 ### Sound
 
-효과음 24개(wav)는 `assets/sfx/`에 들어 있다. 16개는 `make_sfx.py`가 표준 라이브러리만으로
+효과음 24개(wav)는 `assets/sfx/`에 들어 있다. 16개는 `tools/make_sfx.py`가 표준 라이브러리만으로
 합성하고(22050Hz·16비트·모노, 씨앗 고정이라 다시 돌려도 같은 파일), 8개(기본 공격 칼바람 둘,
 강공격 휘두름, 기본·강공격 적중, 보스 착탄, 회피, 부위 파괴)는 `tools/import_sfx.py`가
 `assets/sfx_src/`의 녹음 mp3에서 앞쪽 무음을 자르고 길이를 맞춰 만든다 (부위 파괴는 합성 사슬
@@ -44,7 +66,7 @@ python main.py
 (가장 낮은 음도 110Hz 안팎 — 노트북 스피커에서도 들리게).
 
 ```powershell
-python make_sfx.py
+python tools/make_sfx.py
 python tools/import_sfx.py
 ```
 
@@ -125,8 +147,9 @@ so breaking an arm buys a window to hit the core. Defeating boss 3 shows the
 ending.
 
 Boss sprites are split into body / left arm / right arm layers by
-`tools/split_boss_sheet.py` (`boss1` from `Boss_smash.png`, `boss2` from
-`boss2_normal.png`; boss 2's two big fists are its arms and the small claws stay
+`tools/split_boss_sheet.py` (`boss1` from `assets/sprites/source/Boss_smash.png`,
+`boss2` from `assets/sprites/source/boss2_normal.png`, output to
+`assets/sprites/`; boss 2's two big fists are its arms and the small claws stay
 on the body). Bosses 1 and 3 use the boss 1 sheet; boss 2 uses its own sheet,
 and its attack poses are made by rotating the fists around the elbow.
 

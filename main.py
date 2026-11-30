@@ -1,6 +1,12 @@
-from game_framework import GameFramework
-from scene_manager import SceneManager
-from title_scene import TitleScene
+import os
+import sys
+
+# 게임 코드는 src/에 있다. 코드끼리 이름만으로 불러 쓰므로(import boss 등) src/를 찾는 경로에 넣는다
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "src"))
+
+from game_framework import GameFramework  # noqa: E402
+from scene_manager import SceneManager  # noqa: E402
+from title_scene import TitleScene  # noqa: E402
 
 
 def main():

@@ -27,7 +27,7 @@ import sdl2
 
 import player_sprite
 
-ASSET_DIR = os.path.dirname(os.path.abspath(__file__))
+ASSET_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "sprites")  # src/ → 프로젝트 폴더/assets/sprites
 LAYERS = ("body", "arm_l", "arm_r")
 CELL = (640, 360)
 COLUMNS = 6

@@ -15,7 +15,7 @@ import sdl2.sdlimage as sdlimage
 import arena_scene as arena
 from arena_scene import HEIGHT
 
-UI_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "ui")
+UI_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "ui")  # src/ → 프로젝트 폴더/assets/ui
 # 원본 픽셀 배율 — 48px 테두리의 모서리 장식(16px)이 화면에서 32px로 또렷하게 보인다
 PIXEL_SCALE = 2
 CORNER = 16  # 원본에서 늘리지 않는 모서리 조각 크기 (px)

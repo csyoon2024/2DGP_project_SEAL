@@ -23,7 +23,7 @@ play가 아무것도 하지 않으므로 게임 로직에는 영향이 없다.
 import os
 import time
 
-SFX_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "sfx")
+SFX_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "sfx")  # src/ → 프로젝트 폴더/assets/sfx
 
 # 소리별 볼륨 (SDL_mixer 0~128). 모든 wav는 같은 최대 진폭으로 정규화돼 있어 균형은 여기서만 잡는다.
 #   하이라이트 둘만 128이고 나머지는 서로 겹쳐도 넘치지 않을 만큼 낮춰 둔다.

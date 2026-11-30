@@ -1,6 +1,6 @@
 """녹음 효과음(assets/sfx_src/*.mp3)을 게임용 wav로 바꾼다 (한 번 돌리는 도구).
 
-    .venv/Scripts/python.exe make_sfx.py           # 합성음 먼저 (아래 이름들은 make_sfx가 건너뛴다)
+    .venv/Scripts/python.exe tools/make_sfx.py     # 합성음 먼저 (아래 이름들은 make_sfx가 건너뛴다)
     .venv/Scripts/python.exe tools/import_sfx.py   # 그다음 녹음 소리
 
 소리마다:
@@ -20,7 +20,7 @@ import sdl2
 from sdl2 import sdlmixer as mx
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # 같은 tools/의 make_sfx
 import make_sfx  # noqa: E402  (합성 재료·wav 쓰기·정규화를 같이 쓴다)
 
 SRC_DIR = os.path.join(ROOT, "assets", "sfx_src")

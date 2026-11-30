@@ -10,7 +10,7 @@
 부위 파괴 명세상 내려찍기는 화면 오른쪽 팔(arm_r)이므로 결과를 좌우 반전한다.
   반전 후: arm_r = 돌 팔(내려찍기), arm_l = 금속 팔.
 
-출력 (프로젝트 폴더):
+입력: assets/sprites/source/ 의 원본 시트. 출력 (assets/sprites/):
   boss_body.png, boss_arm_l.png, boss_arm_r.png — 원본과 같은 칸 배치, 좌우 반전
   boss_layers.json — 프레임별 레이어 경계 상자, 핵(붉은 빛) 위치, 발 위치 (칸 좌표, 반전 후)
 
@@ -36,6 +36,8 @@ import sdl2
 import sdl2.sdlimage as sdlimage
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SPRITE_DIR = os.path.join(ROOT, "assets", "sprites")  # 출력 (게임이 읽는 레이어 png·json)
+SOURCE_DIR = os.path.join(SPRITE_DIR, "source")  # 입력 원본 시트
 COLUMNS, ROWS = 6, 6
 CELL_W, CELL_H = 640, 360
 ALPHA_MIN = 16
@@ -146,7 +148,7 @@ SHEETS = {
 
 def main(kind="boss1"):
     config = SHEETS[kind]
-    data, width, height, pitch = load_rgba(os.path.join(ROOT, config["source"]))
+    data, width, height, pitch = load_rgba(os.path.join(SOURCE_DIR, config["source"]))
     layers = {name: bytearray(len(data)) for name in ("body", "arm_l", "arm_r")}
     claw_layer = bytearray(len(data))  # 옮긴 집게 — 다 만든 뒤 몸통 뒤에 깐다
     claw_shift = config.get("claw_shift", {})
@@ -207,14 +209,14 @@ def main(kind="boss1"):
     bottoms = [f["boxes"]["body"][3] for f in meta["frames"]]
     centers = [(f["boxes"]["body"][0] + f["boxes"]["body"][2]) / 2 for f in meta["frames"]]
     meta["foot"] = [sum(centers) / len(centers), max(bottoms)]
-    with open(os.path.join(ROOT, f"{config['prefix']}_layers.json"), "w", encoding="utf-8") as fp:
+    with open(os.path.join(SPRITE_DIR, f"{config['prefix']}_layers.json"), "w", encoding="utf-8") as fp:
         json.dump(meta, fp, indent=1)
     for name, buf in layers.items():
         surf = sdl2.SDL_CreateRGBSurfaceWithFormatFrom(
             (ctypes.c_ubyte * len(buf)).from_buffer(buf), width, height, 32, pitch,
             sdl2.SDL_PIXELFORMAT_ABGR8888,
         )
-        sdlimage.IMG_SavePNG(surf, os.path.join(ROOT, f"{config['prefix']}_{name}.png").encode("utf-8"))
+        sdlimage.IMG_SavePNG(surf, os.path.join(SPRITE_DIR, f"{config['prefix']}_{name}.png").encode("utf-8"))
     print("foot", meta["foot"])
 
 

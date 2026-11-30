@@ -9,7 +9,8 @@
 
 import os
 
-MUSIC_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "music", "ambience.mp3")
+# src/ → 프로젝트 폴더/assets/music/ambience.mp3
+MUSIC_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "music", "ambience.mp3")
 # 음악 볼륨 (SDL_mixer 0~128). 원본이 최대 진폭 1.0까지 가는 앰비언스라 효과음(타격 64~128) 아래에
 #   깔리도록 낮게 — 귀 기울이면 들리고, 타격·예고 소리는 가리지 않는다
 VOLUME = 44

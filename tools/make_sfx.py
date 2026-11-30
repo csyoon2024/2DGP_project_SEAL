@@ -1,7 +1,7 @@
 """효과음 생성기 — 표준 라이브러리(wave, struct, math, random)만으로 assets/sfx/*.wav 16개를 만든다
 (나머지 녹음 소리는 tools/import_sfx.py).
 
-    .venv/Scripts/python.exe make_sfx.py
+    .venv/Scripts/python.exe tools/make_sfx.py
 
 포맷은 22050Hz · 16비트 · 모노. 소리마다 노이즈·사인파·필터를 섞어 합성하고,
 마지막에 최대 진폭을 정규화(클리핑 방지)한 뒤 앞뒤 5ms 페이드를 넣는다(딸깍 소리 방지).
@@ -19,7 +19,7 @@ PEAK = 0.89  # 정규화 목표 최대 진폭 (1.0 직전 여유 — 재생기 �
 FADE_SECONDS = 0.005  # 시작·끝 페이드 5ms: 첫·마지막 샘플이 0에서 출발·도착해 딸깍이 안 난다
 SEED = 2024  # 노이즈 씨앗 고정 — 다시 만들어도 같은 소리
 
-OUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "sfx")
+OUT_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "sfx")  # tools/ → 프로젝트 폴더/assets/sfx
 
 rng = random.Random(SEED)
 
