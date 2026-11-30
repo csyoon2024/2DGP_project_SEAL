@@ -2604,6 +2604,7 @@ class ArenaScene:
             self.resolve_boss_attack(boss_attack)
 
     def restart_current_phase(self):
+        sfx.play("jingle_death")  # 쓰러졌다 — 이 페이즈를 처음부터
         phase = self.boss_phase
         self.player_health = self.stats.max_health
         self.player_lane = "platform_2"

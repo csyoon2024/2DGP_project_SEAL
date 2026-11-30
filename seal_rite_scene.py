@@ -272,7 +272,11 @@ class SealRiteScene(ArenaScene):
 
             self.bonus = SEAL_RITE_GAUGE_BONUS[self.wraps]
         if self.wraps >= len(WRAPS):
-            self.seal_sound_timer = SEAL_COMPLETE_DELAY
+            self.seal_sound_timer = SEAL_COMPLETE_DELAY  # 완전 봉인은 봉인 완료 소리가 마무리 (징글 없음)
+        elif self.bonus > 0:
+            sfx.play("jingle_seal_good")  # 보정을 얻었다 — 올라가며 끝나는 곡
+        else:
+            sfx.play("jingle_seal_weak")  # 0~1겹 — 내려가며 끝나는 곡
 
     def finish(self):
         if self.battle_finished:

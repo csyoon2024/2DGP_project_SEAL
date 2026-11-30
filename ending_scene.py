@@ -2,6 +2,8 @@
 
 import pico2d
 
+import sfx
+
 from arena_scene import HEIGHT, WIDTH
 from interlude_scene import format_time
 from scene_backdrop import draw_dim_arena
@@ -25,6 +27,7 @@ class EndingScene:
 
     def enter(self):
         self.elapsed = 0.0
+        sfx.play("jingle_ending")
 
     def exit(self):
         pass
