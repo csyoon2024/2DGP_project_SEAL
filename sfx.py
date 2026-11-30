@@ -1,11 +1,21 @@
 """효과음을 한곳에서 관리한다 — 로드·볼륨·겹침 방지.
 
-    sfx.load_all()        # open_canvas() 뒤에 한 번 (GameFramework.open이 부른다)
-    sfx.play("part_break")
+    sfx.load_all()          # open_canvas() 뒤에 한 번 (GameFramework.open이 부른다)
+    sfx.play("part_break")  # 이번 프레임에 낼 소리로 예약만 한다
+    sfx.flush()             # 프레임마다 한 번 (GameFramework가 update 뒤에 부른다) — 실제 재생
 
 wav는 make_sfx.py가 assets/sfx/에 만든다. 오디오 장치가 없거나 파일이 없으면 그 소리만
 조용히 빠지고 게임은 그대로 돈다. load_all을 부르지 않은 상태(시뮬레이션·테스트)에서는
 play가 아무것도 하지 않으므로 게임 로직에는 영향이 없다.
+
+겹침 처리 (모든 wav는 최대 진폭 0.89로 정규화돼 있어, 둘만 겹쳐도 합이 1을 넘어 찢어진다):
+  1. 한 프레임에 같은 소리는 한 번만 — 예약을 집합으로 모았다가 flush에서 한 번씩 낸다
+  2. 덮기 — 부위 파괴·봉인 소리는 타격음을 이미 품고 있어, 같은 프레임의 적중·착탄음을 뺀다
+  3. 한 프레임에 여러 소리가 나면 가장 큰 것만 제 볼륨, 나머지는 STACK_GAIN만큼 줄인다
+  4. 하이라이트(부위 파괴·봉인)가 시작되면 울리던 소리를 모두 끊고 혼자 선다
+     (머리가 가장 큰 소리라 앞 소리의 꼬리와 겹치면 넘친다. 끊는 딸깍은 파괴음 머리에 묻힌다)
+  5. 덕킹 — 하이라이트가 울리는 동안 새로 나는 다른 소리는 DUCK_GAIN만큼 줄인다
+  6. 전체 여유 — 모든 재생에 MASTER_GAIN을 곱한다
 """
 
 import os
@@ -14,27 +24,39 @@ import time
 SFX_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "sfx")
 
 # 소리별 볼륨 (SDL_mixer 0~128). 모든 wav는 같은 최대 진폭으로 정규화돼 있어 균형은 여기서만 잡는다.
-#   여러 소리가 동시에 섞이면 합이 넘쳐 찢어지므로, 자주 나는 소리일수록 낮게 둔다.
+#   하이라이트 둘만 128이고 나머지는 서로 겹쳐도 넘치지 않을 만큼 낮춰 둔다.
 VOLUMES = {
     "part_break": 128,     # 하이라이트 — 가장 크게
     "seal_complete": 128,  # 페이즈 클리어·봉인 — 가장 크게 (가끔만 난다)
-    "heavy_hit": 100,      # 강공격 손맛: 기본 적중보다 한 단계 위
-    "player_hurt": 96,     # 맞았다는 걸 놓치면 안 된다
-    "impact": 88,          # 보스 착탄: 화면 흔들림과 같이 오므로 너무 크지 않게
-    "attack_hit": 76,      # 가장 자주 나는 적중음 — 귀가 피곤하지 않게
-    "telegraph": 64,       # 경고: 들리되 착탄보다 작게 (예고는 눈으로도 보인다)
-    "attack_swing": 52,    # 휘두를 때마다 — 적중음에 묻히는 정도로
-    "dodge": 52,           # 회피도 자주 쓴다
-    "lane_switch": 32,     # 가장 작게 — 발 디딤 정도의 존재감
+    "heavy_hit": 84,       # 강공격 손맛: 기본 적중보다 한 단계 위
+    "player_hurt": 76,     # 맞았다는 걸 놓치면 안 된다
+    "impact": 64,          # 보스 착탄: 화면 흔들림이 같이 오므로 소리는 받쳐 주는 정도
+    "attack_hit": 64,      # 가장 자주 나는 적중음 — 귀가 피곤하지 않게
+    "telegraph": 44,       # 경고: 들리되 착탄보다 작게 (예고는 눈으로도 보인다)
+    "attack_swing": 40,    # 휘두를 때마다 — 적중음에 묻히는 정도로
+    "dodge": 40,           # 회피도 자주 쓴다
+    "lane_switch": 24,     # 가장 작게 — 발 디딤 정도의 존재감
 }
 
-# 같은 소리를 다시 낼 수 있는 최소 간격(초). 고정 타임스텝은 한 렌더 프레임에 update를 여러 번
-#   돌 수 있어(60Hz 기준 프레임이 늦으면 최대 15번), 한 프레임 안의 중복 재생을 이 간격으로 막는다.
-#   40ms ≈ 60fps 두 프레임 반 — 겹쳐 두 배로 커지는 건 막고, 연타(기본 공격 0.3초 남짓)는 다 들린다.
-MIN_REPLAY_GAP = 0.040
+# 같은 프레임에 이 소리가 나면 함께 예약된 소리 중 이것들은 뺀다 (이미 그 타격감을 품고 있다)
+COVERS = {
+    "part_break": {"attack_hit", "heavy_hit", "impact"},
+    "seal_complete": {"attack_hit", "heavy_hit", "impact", "telegraph", "part_break"},
+}
+# 하이라이트 소리가 울리는 시간(초, wav 길이) — 이 동안 새로 나는 다른 소리를 덕킹한다
+HIGHLIGHT_SECONDS = {"part_break": 0.50, "seal_complete": 0.80}
+# 하이라이트가 울리는 동안 다른 소리의 배율 — 파괴음 꼬리 위에 피격·착탄이 얹혀도 파괴음이 앞에 선다
+DUCK_GAIN = 0.45
+# 한 프레임 두 번째 이후 소리의 배율 — 가장 큰 소리 하나가 앞에 서고 나머지는 받쳐 준다
+STACK_GAIN = 0.6
+# 전체 여유 배율 (모든 재생에 곱한다). 프레임이 다른 두 소리의 꼭짓점이 정확히 겹치는 최악의 경우
+#   (강공격 연타 1.17, 파괴음 꼬리 위의 피격 1.13 등)를 0.94 이하로 내린다
+MASTER_GAIN = 0.8
 
 _sounds = {}
-_last_played = {}
+_pending = set()
+_channels = []  # 지금까지 재생에 쓴 채널 번호 — 하이라이트가 시작될 때 끊을 대상
+_highlight_until = 0.0
 
 
 def load_all():
@@ -56,14 +78,58 @@ def load_all():
 
 
 def play(name):
-    sound = _sounds.get(name)
-    if sound is None:
+    """이번 프레임에 낼 소리로 예약한다. 같은 프레임에 여러 번 불러도 한 번만 난다."""
+    if name in _sounds:
+        _pending.add(name)
+
+
+def flush():
+    """이번 프레임에 예약된 소리를 낸다 (덮기·쌓임 감쇠·하이라이트·덕킹을 적용해서)."""
+    global _highlight_until
+    if not _pending:
         return
+    names = set(_pending)
+    _pending.clear()
+    for name in list(names):
+        names -= COVERS.get(name, set())
     now = time.perf_counter()
-    if now - _last_played.get(name, -1.0) < MIN_REPLAY_GAP:
-        return
-    _last_played[name] = now
+    ducking = now < _highlight_until
+    if any(name in HIGHLIGHT_SECONDS for name in names):
+        _halt_all()
+        ducking = False
+    # 큰 소리부터 — 첫 소리만 제 볼륨, 뒤는 STACK_GAIN
+    for index, name in enumerate(sorted(names, key=lambda n: -VOLUMES[n])):
+        gain = 1.0 if index == 0 else STACK_GAIN
+        if name in HIGHLIGHT_SECONDS:
+            _highlight_until = now + HIGHLIGHT_SECONDS[name]
+        elif ducking:
+            gain *= DUCK_GAIN
+        _play_now(_sounds[name], gain)
+
+
+def _halt_all():
     try:
-        sound.play()  # 빈 채널이 없으면 SDL_mixer가 그냥 재생을 건너뛴다
+        from sdl2.sdlmixer import Mix_HaltChannel
+
+        for channel in _channels:
+            Mix_HaltChannel(channel)
     except Exception:
         pass
+    _channels.clear()
+
+
+def _play_now(sound, gain):
+    """채널 볼륨으로 이번 재생만 줄인다. (청크 볼륨을 바꾸면 이미 울리는 같은 소리도 같이 바뀐다)"""
+    try:
+        from sdl2.sdlmixer import Mix_PlayChannel, Mix_Volume
+
+        channel = Mix_PlayChannel(-1, sound.wav, 0)
+        if channel >= 0:  # 빈 채널이 없으면 -1 — 그 소리는 건너뛴다
+            Mix_Volume(channel, round(128 * gain * MASTER_GAIN))
+            if channel not in _channels:
+                _channels.append(channel)
+    except Exception:
+        try:
+            sound.play()
+        except Exception:
+            pass

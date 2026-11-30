@@ -78,6 +78,8 @@ class GameFramework:
                 while accumulator >= FIXED_DELTA:
                     self.scene_manager.update(FIXED_DELTA)
                     accumulator -= FIXED_DELTA
+                # 이번 프레임 update들이 예약한 효과음을 한꺼번에 낸다 (같은 소리는 한 번만)
+                sfx.flush()
 
                 # 씬 매니저 없이 단독 실행된 씬이 종료를 요청하면 게임을 닫는다
                 if getattr(self.scene_manager.current_scene, "quit_requested", False):
