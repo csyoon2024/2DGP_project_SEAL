@@ -1,4 +1,4 @@
-"""효과음 생성기 — 표준 라이브러리(wave, struct, math, random)만으로 assets/sfx/*.wav 11개를 만든다.
+"""효과음 생성기 — 표준 라이브러리(wave, struct, math, random)만으로 assets/sfx/*.wav 13개를 만든다.
 
     .venv/Scripts/python.exe make_sfx.py
 
@@ -296,6 +296,41 @@ def chain_wind():
     return soft_clip(mix(n, (metal, 1.0, 0.0), (body, 1.0, 0.0)), 1.6)
 
 
+def chain_tighten():
+    """220ms: 금속이 조여지는 짧은 소리 — 봉인 의식 성공. 톱니가 세 번 걸리며 올라가고 쨍 하고 멈춘다."""
+    n = sample_count(0.220)
+    layers = []
+    for index, start in enumerate((0.0, 0.035, 0.070)):
+        m = sample_count(0.030)
+        click = mul(highpass(white_noise(m), 2500), exp_decay(m, 0.006))
+        tick = mul(tone(m, 1400 + 500 * index), exp_decay(m, 0.010))  # 걸릴 때마다 음이 오른다
+        layers.append((mix(m, (click, 0.8, 0.0), (tick, 0.6, 0.0)), 0.6 + 0.2 * index, start))
+    m = sample_count(0.150)
+    ring = [a + 0.5 * b for a, b in zip(tone(m, 2790), tone(m, 4130))]  # 조여 멈춘 쇠의 울림
+    layers.append((mul(ring, exp_decay(m, 0.080)), 0.7, 0.070))
+    cinch = mul(sweep(n, 220, 330), exp_decay(n, 0.060))  # 낮게 당겨지는 몸통
+    layers.append((cinch, 0.6, 0.0))
+    return soft_clip(mix(n, *layers), 1.4)
+
+
+def chain_loosen():
+    """450ms: 사슬이 풀리는 둔탁한 소리 — 봉인 의식 실패. 낮은 쿵 뒤로 고리가 느려지며 흘러내린다."""
+    n = sample_count(0.450)
+    thud = mul(sweep(n, 120, 48), exp_decay(n, 0.140))
+    layers = [(thud, 1.0, 0.0)]
+    t, gap = 0.03, 0.025
+    while t < 0.42:
+        m = sample_count(0.040)
+        freq = max(500.0, 1500 - 2200 * t)  # 흘러내릴수록 낮게
+        clink = lowpass(mul(tone(m, freq * rng.uniform(0.95, 1.05)), exp_decay(m, 0.018)), 1800)  # 둔하게
+        layers.append((clink, 0.45 * (1.0 - t / 0.5), t))
+        t += gap
+        gap *= 1.22  # 점점 느려진다
+    slack = mul(lowpass(white_noise(n), 700), exp_decay(n, 0.200))
+    layers.append((slack, 0.5, 0.0))
+    return soft_clip(mix(n, *layers), 1.8)
+
+
 SOUNDS = {
     "attack_swing.wav": attack_swing,
     "attack_hit.wav": attack_hit,
@@ -309,6 +344,8 @@ SOUNDS = {
     "seal_complete.wav": seal_complete,
     # 새 소리는 맨 뒤에 둔다 — 노이즈 씨앗을 앞 소리부터 순서대로 쓰므로, 뒤에 붙이면 기존 파일이 그대로다
     "chain_wind.wav": chain_wind,
+    "chain_tighten.wav": chain_tighten,
+    "chain_loosen.wav": chain_loosen,
 }
 
 
