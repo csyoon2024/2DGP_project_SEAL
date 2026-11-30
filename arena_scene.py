@@ -7,6 +7,7 @@ import pico2d
 import sdl2
 
 from seal_gauge import SealGauge
+import sfx
 import player_sprite
 import boss_sprite
 from pico2d import (
@@ -1592,6 +1593,7 @@ class ArenaScene:
         self.lane_transition_target = target_lane
         self.lane_transition_elapsed = 0.0
         self.lane_switch_cooldown = self.stats.lane_switch_cooldown
+        sfx.play("lane_switch")
         if target_lane == "platform_2":
             # 뒷줄로 물러서면 기세 -1. 전환을 시작한 순간 깎아 결정의 대가가 바로 보이게 한다
             self.lose_momentum()
@@ -1703,6 +1705,7 @@ class ArenaScene:
             *lane_point(self.player_lane, self.player_logical_x)
         )
         self.trigger_screen_shake(8, 0.15)
+        sfx.play("player_hurt")
         self.hits_taken += 1
         self.break_momentum()
         self.chain_echo_count = 0  # 맞으면 메아리 카운트도 끊긴다
@@ -1826,6 +1829,7 @@ class ArenaScene:
         self.dodge_elapsed = 0.0
         self.dodge_cooldown = self.stats.dodge_cooldown
         self.invulnerability_timer = DODGE_INVULNERABLE_DURATION
+        sfx.play("dodge")
 
     def start_attack(self, attack_type):
         if self.player_lane != "platform_1":
@@ -1839,6 +1843,7 @@ class ArenaScene:
         self.attack_elapsed = 0.0
         self.attack_hit_registered = False
         self.attack_count += 1
+        sfx.play("attack_swing")
 
     def resolve_attack_hit(self):
         if self.player_lane != "platform_1":
@@ -2196,6 +2201,7 @@ class ArenaScene:
                 if self.resolve_attack_hit():
                     self.successful_hits += 1
                     self.boss_hit_timer = 0.06
+                    sfx.play("attack_hit" if self.attack_type == "basic" else "heavy_hit")
                     # 핵이면 게이지(적중 전 기세로), 팔이면 내구도. 앞줄 적중이면 그다음에 기세 +1
                     part = self.strike_boss()
                     self.count_chain_echo(part)
