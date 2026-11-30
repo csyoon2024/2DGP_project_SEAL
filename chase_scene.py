@@ -216,8 +216,7 @@ class ChaseScene(ArenaScene):
 
     def land_threat(self, threat):
         sfx.play("impact")
-        shake_strength, shake_duration = PATTERNS[threat["pattern"]]["shake"]
-        self.trigger_screen_shake(shake_strength, shake_duration)
+        self.trigger_screen_shake(*arena.BOSS_IMPACT_SHAKE)
         self.trigger_impact_flash(*lane_point(threat["lane"], threat["x"]))
         # 판정은 전투와 같은 함수 (후려치기는 회피 무적이 안 통하는 것까지 같다)
         self.resolve_boss_attack(

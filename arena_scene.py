@@ -116,7 +116,7 @@ ARMOR_RADIUS_SCALE = 1.45
 ARMOR_RGB = (78, 84, 108)
 ARMOR_EDGE_RGB = (150, 158, 186)
 ARMOR_SHARD_RGB = (176, 182, 206)
-ARMOR_BREAK_SHAKE = (18, 0.40)  # 장갑이 깨지는 순간 — 팔 파괴(14, 0.3)보다 크게
+ARMOR_BREAK_SHAKE = (22, 0.45)  # 장갑이 깨지는 순간 — 팔 파괴(18, 0.35)보다 크게
 # 부위별 스프라이트 색 (원래 색에 곱한다, None = 원래 색).
 #   보스 3: 몸통은 보스 2(보랏빛), 왼팔은 보스 1(원래 돌 색), 오른팔은 보스 2 —
 #   앞서 봉인한 보스들의 부위를 이어 붙인 존재라 팔 색이 서로 다르다
@@ -143,8 +143,24 @@ SKILL_LIST_RGB = (170, 180, 200)  # 기세 색(#4A9EFF) 계열을 밝게 — 플
 # 재봉인 구간에서 끊김 없이 넘어온 최종 보스가 제자리에 떠오르는 시간(초). 이동안 공격하지 않는다
 FINAL_BOSS_INTRO_TIME = 1.0
 
+# --- 타격 피드백 (연출 전용 — 판정·게이지·패턴·내구도와 무관) --------------------------
+# 히트스톱: 적중 순간 게임 로직 갱신을 이만큼 멈춘다 (렌더링·흔들림·번쩍임은 계속 돈다).
+#   도형뿐인 화면에서 "맞았다"를 읽히게 하는 가장 강한 신호. 부위 파괴가 가장 길다
+HITSTOP_SECONDS = {
+    "basic": 0.05,       # 기본 공격 적중 — 연타 리듬을 끊지 않을 만큼 (3프레임)
+    "heavy": 0.10,       # 강공격 적중 — 기본의 두 배로 무게 차이를 보인다
+    "player_hit": 0.12,  # 플레이어 피격 — 맞은 걸 놓치지 않게 강공격보다 조금 길게
+    "part_break": 0.20,  # 부위 파괴 — 하이라이트, 가장 길게
+}
+# 화면 흔들림 (px, 초). 이전 값의 약 1.5배
+ATTACK_HIT_SHAKE = {"basic": (4, 0.08), "heavy": (8, 0.15)}  # 플레이어 적중 (이전엔 없었다)
+PLAYER_HIT_SHAKE = (12, 0.20)  # 플레이어 피격 (이전 8, 0.15)
+BOSS_IMPACT_SHAKE = (10, 0.15)  # 보스 공격 착탄 (이전엔 패턴별 6~12) — 모든 패턴 같은 값
+SLAM_DOUBLE_FIRST_SHAKE_RATIO = 0.75  # 연속 내리찍기 첫 타는 둘째 타보다 약하게 (이전 6:8 비율 유지)
+DELAYED_HIT_SHAKE_RATIO = 0.6  # 뒷줄 시간차 타격은 퍼져 나온 여진이라 약하게 (이전과 같다)
+
 # 부위 파괴 연출
-PART_BREAK_SHAKE = (14, 0.30)  # 팔이 부서지는 순간 화면 흔들림 (px, 초)
+PART_BREAK_SHAKE = (18, 0.35)  # 팔이 부서지는 순간 화면 흔들림 (이전 14, 0.30)
 CHAIN_LINK_SPACING = 9  # 사슬 고리 간격 (보스 배율 단위)
 CHAIN_RGB = (78, 84, 100)  # 사슬 쇠 색 — 검은 실루엣과 역광 모두에서 읽히는 회청색
 CHAIN_HIGHLIGHT_RGB = (150, 160, 182)
@@ -1484,6 +1500,8 @@ class ArenaScene:
         # 보스를 그릴 때 갱신하는 부위 화면 좌표 (조준 표시·사슬 파편용, 그리기 전용)
         self.boss_geometry = None
         self.chain_shards = []
+        # 히트스톱 남은 시간 — 0보다 크면 update가 게임 로직을 건너뛴다 (연출 타이머만 돈다)
+        self.hitstop_timer = 0.0
         # 보스 3 재생 연출 남은 시간 (팔 이름 → 초)
         self.regen_fx = {}
         # 보스 스프라이트 크기·불투명도 배율 (그리기 전용). 단독 전투는 1 / 255 그대로,
@@ -1704,7 +1722,8 @@ class ArenaScene:
         self.trigger_impact_flash(
             *lane_point(self.player_lane, self.player_logical_x)
         )
-        self.trigger_screen_shake(8, 0.15)
+        self.trigger_screen_shake(*PLAYER_HIT_SHAKE)
+        self.trigger_hitstop("player_hit")
         sfx.play("player_hurt")
         self.hits_taken += 1
         self.break_momentum()
@@ -1753,6 +1772,9 @@ class ArenaScene:
             return
         if self.seal_gauge.try_recover_health():
             self.player_health = min(self.stats.max_health, self.player_health + 1)
+
+    def trigger_hitstop(self, kind):
+        self.hitstop_timer = max(self.hitstop_timer, HITSTOP_SECONDS[kind])
 
     def trigger_screen_shake(self, strength, duration):
         if strength >= self.screen_shake_strength or self.screen_shake_timer <= 0:
@@ -1928,6 +1950,7 @@ class ArenaScene:
         """
         # 장갑 파괴(보스 2의 1페이즈 끝)도 같은 소리 — 팔과 장갑이 한 타격에 같이 깨져도 한 번만 난다
         sfx.play("part_break")
+        self.trigger_hitstop("part_break")
         if part == "armor":
             self.on_armor_broken()
             return
@@ -2154,6 +2177,11 @@ class ArenaScene:
 
     def update(self, fixed_delta):
         self.update_camera(fixed_delta)
+        if self.hitstop_timer > 1e-9:  # 부동소수 오차로 한 프레임 더 멈추지 않게
+            # 히트스톱: 게임 로직(플레이어·보스·게이지·시간)과 파편은 멈추고, 흔들림·번쩍임만 돈다
+            self.hitstop_timer = max(0.0, self.hitstop_timer - fixed_delta)
+            self.update_hitstop_fx(fixed_delta)
+            return
         self.update_momentum_fx(fixed_delta)
         self.update_boss_intro(fixed_delta)
         if self.boss_defeated:
@@ -2204,6 +2232,8 @@ class ArenaScene:
                     self.successful_hits += 1
                     self.boss_hit_timer = 0.06
                     sfx.play("attack_hit" if self.attack_type == "basic" else "heavy_hit")
+                    self.trigger_screen_shake(*ATTACK_HIT_SHAKE[self.attack_type])
+                    self.trigger_hitstop(self.attack_type)
                     # 핵이면 게이지(적중 전 기세로), 팔이면 내구도. 앞줄 적중이면 그다음에 기세 +1
                     part = self.strike_boss()
                     self.count_chain_echo(part)
@@ -2244,6 +2274,13 @@ class ArenaScene:
                 self.lane_transition_elapsed = 0.0
 
         self.update_encounter(fixed_delta)
+
+    def update_hitstop_fx(self, fixed_delta):
+        """히트스톱 중에도 도는 연출 타이머 (멈춘 화면이 흔들리고 번쩍이게)."""
+        self.screen_shake_timer = max(0.0, self.screen_shake_timer - fixed_delta)
+        self.impact_flash_timer = max(0.0, self.impact_flash_timer - fixed_delta)
+        self.boss_hit_timer = max(0.0, self.boss_hit_timer - fixed_delta)
+        self.screen_shake_frame += 1
 
     def update_gauge(self, fixed_delta):
         """게이지 누수·각성 판정. 추격 구간(ChaseScene)은 게이지가 없어 아무것도 안 한다."""
@@ -2314,12 +2351,11 @@ class ArenaScene:
         """지금 보스(self.boss)의 이번 프레임 타격들: 흔들림·착탄 번쩍임·판정."""
         for boss_attack in boss_attacks:
             sfx.play("impact")  # 한 프레임에 여러 타격이 와도 sfx가 한 번만 낸다
-            shake_strength, shake_duration = PATTERNS[boss_attack.pattern]["shake"]
-            if boss_attack.pattern == "slam_double":
-                shake_strength = 6 if boss_attack.hit_index == 0 else 8
+            shake_strength, shake_duration = BOSS_IMPACT_SHAKE
+            if boss_attack.pattern == "slam_double" and boss_attack.hit_index == 0:
+                shake_strength = round(shake_strength * SLAM_DOUBLE_FIRST_SHAKE_RATIO)
             if boss_attack.delayed:
-                # 뒷줄 시간차 타격은 퍼져 나온 여진이라 흔들림을 약하게 (60%)
-                shake_strength = round(shake_strength * 0.6)
+                shake_strength = round(shake_strength * DELAYED_HIT_SHAKE_RATIO)
             impact_x = boss_attack.target_x
             if impact_x is None:
                 impact_x = self.boss.position_x
