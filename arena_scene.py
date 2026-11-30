@@ -102,15 +102,16 @@ MOMENTUM_SHATTER_TIME = 0.55
 MOMENTUM_SHARD_GRAVITY = 260  # 조각 낙하 가속 (플레이어 배율 단위/초²)
 
 # 보스 스프라이트(boss_sprite.py) 배치.
-#   몸통 높이(발 ~ 어깨 위, 원본 칸 264px)를 도형 보스와 같은 화면 높이에 맞춘다:
-#   배율 = boss_desired_scale × BOSS_VISIBLE_HEIGHT / 264 (평시 뒷줄 ≈ 340px, 화면의 47%).
-#   단 머리 위로 든 팔(칸 맨 위 0)까지 천장(615) 아래에 들어오도록 배율을 줄인다
-BOSS_SPRITE_BODY_HEIGHT = 264
+#   몸통 높이(발 ~ 어깨 위, 시트마다 boss_sprite.body_height — 보스 1은 원본 칸 264px)를 도형 보스와
+#   같은 화면 높이에 맞춘다: 배율 = boss_desired_scale × BOSS_VISIBLE_HEIGHT / 몸통 높이
+#   (평시 뒷줄 ≈ 340px, 화면의 47%). 단 머리 위로 든 팔(칸 맨 위 0)까지 천장(615) 아래에
+#   들어오도록 배율을 줄인다. 보스 2는 전용 시트(boss2_*.png), 보스 1·3은 보스 1 시트를 쓴다
 BOSS_SPRITE_MAX_LEAN = 12  # 돌진 기울기 상한 (도)
 BOSS_SPRITE_BROKEN_RGB = (118, 118, 128)  # 부서진 팔 — 원래 색에 곱해 생기 빠진 회색으로
 BOSS_SPRITE_DEFEATED_RGB = (80, 82, 92)
 BOSS_SPRITE_FLASH_RGB = (255, 244, 224)  # 피격 순간 흰 번쩍임 (실루엣을 반투명으로 덮는다)
-# 보스 2: 보스 1 스프라이트를 색만 바꿔 쓴다 (원래 색에 곱한다 — 회색 돌·붉은 빛 → 보랏빛 쇠)
+# 보스 2의 보랏빛 쇠 색 (원래 색에 곱한다). 보스 2 자신은 전용 시트를 원래 색으로 그리고,
+#   전용 시트가 없을 때와 보스 3(보스 1 시트)의 "보스 2에게서 온 부위"에 쓴다
 BOSS2_TINT_RGB = (172, 150, 255)
 # 보스 2 장갑판 — 핵 위를 덮는 육각 철판 (도형). 반지름 = 핵 표시 반지름 × 이 값
 ARMOR_RADIUS_SCALE = 1.45
@@ -118,7 +119,7 @@ ARMOR_RGB = (78, 84, 108)
 ARMOR_EDGE_RGB = (150, 158, 186)
 ARMOR_SHARD_RGB = (176, 182, 206)
 ARMOR_BREAK_SHAKE = (22, 0.45)  # 장갑이 깨지는 순간 — 팔 파괴(18, 0.35)보다 크게
-# 부위별 스프라이트 색 (원래 색에 곱한다, None = 원래 색).
+# 부위별 스프라이트 색 (원래 색에 곱한다, None = 원래 색). 보스 1 시트로 그릴 때만 쓴다.
 #   보스 3: 몸통은 보스 2(보랏빛), 왼팔은 보스 1(원래 돌 색), 오른팔은 보스 2 —
 #   앞서 봉인한 보스들의 부위를 이어 붙인 존재라 팔 색이 서로 다르다
 BOSS_LAYER_TINTS = {
@@ -1565,6 +1566,7 @@ class ArenaScene:
         # 스프라이트를 전투 시작 때 미리 읽는다. 첫 프레임에 읽으면 약 75ms 끊긴다
         player_sprite.is_available(PLAYER_RIM_RGBA[:3])
         boss_sprite.is_available()
+        boss_sprite.is_available("boss2")
 
     def exit(self):
         pass
@@ -3126,6 +3128,7 @@ class ArenaScene:
         반환하는 좌표는 도형 보스와 같은 꼴(pico 좌표) + "layout"(조준 발광에 쓴다).
         """
         broken = {name for name in ("arm_l", "arm_r") if self.boss.part_broken(name)}
+        kind = boss_sprite.kind_for_boss(self.boss_id)
         pose = boss_sprite.compute_pose(
             self.boss.current_pattern,
             self.boss.state,
@@ -3133,11 +3136,13 @@ class ArenaScene:
             self.battle_elapsed,  # 대기 숨쉬기 시계 (전투 시간)
             broken,
             head_lift,
+            kind,
         )
-        foot_x, foot_y = boss_sprite.foot()
+        foot_x, foot_y = boss_sprite.foot(kind)
+        body_height = boss_sprite.body_height(kind)
         desired = (
             boss_desired_scale(self.boss_awaken_visual(), self.boss.forward_progress)
-            * BOSS_VISIBLE_HEIGHT / BOSS_SPRITE_BODY_HEIGHT * view_zoom
+            * BOSS_VISIBLE_HEIGHT / body_height * view_zoom
         )
         if self.boss_draw_scale != 1.0:
             desired *= self.boss_draw_scale
@@ -3146,10 +3151,10 @@ class ArenaScene:
         scale = min(desired, ceiling)
         # 돌진 조준: 몸 전체를 발 둘레로 기울인다. 다리까지 같이 돌아가므로 도형 보스(상체만)보다
         #   약하게 — 절반 각도, 최대 12°. 그 이상이면 한쪽 발이 단상에서 들려 보인다
-        lean_angle = math.degrees(math.atan2(lean_px, BOSS_SPRITE_BODY_HEIGHT * scale * 2.0))
+        lean_angle = math.degrees(math.atan2(lean_px, body_height * scale * 2.0))
         lean_angle = max(-BOSS_SPRITE_MAX_LEAN, min(lean_angle, BOSS_SPRITE_MAX_LEAN))
         foot_screen = (center_x + DRAW_OFFSET_X, HEIGHT - (burial_y + DRAW_OFFSET_Y))
-        layout = boss_sprite.Layout(pose, foot_screen, scale, lean_angle)
+        layout = boss_sprite.Layout(pose, foot_screen, scale, lean_angle, kind)
 
         def pico(point):
             return point[0] - DRAW_OFFSET_X, HEIGHT - point[1] - DRAW_OFFSET_Y
@@ -3159,7 +3164,8 @@ class ArenaScene:
         draw_filled_ellipse(center_x, burial_y, 150 * scale, 12 * scale)
 
         # 부위별 색 (BOSS_LAYER_TINTS) — 보스 3은 앞서 봉인한 보스들의 부위를 이어 붙인 존재
-        tints = dict(BOSS_LAYER_TINTS.get(self.boss_id, {}))
+        #   전용 시트(보스 2)는 원래 색 그대로
+        tints = dict(BOSS_LAYER_TINTS.get(self.boss_id, {})) if kind == "boss1" else {}
         if self.boss_defeated:
             tints = {name: BOSS_SPRITE_DEFEATED_RGB for name in ("body", "arm_l", "arm_r")}
         alpha = self.boss_draw_alpha
