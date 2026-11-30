@@ -1616,8 +1616,8 @@ class ArenaScene:
                 # 디버그: 모든 기술 켜기/끄기
                 self.set_debug_all_skills(not self.debug_all_skills)
             elif event.key == pico2d.SDLK_F12:
-                # 디버그: 재봉인 구간(보스 1·2 동시)으로 바로 간다
-                self.debug_jump_to_reseal()
+                # 디버그: 최종 보스전(1페이즈 합류부터)으로 바로 간다
+                self.debug_jump_to_final()
             elif event.key == pico2d.SDLK_F10:
                 # 디버그: 보스 1 → 2 → 3 → 1 순서로 바꿔 처음부터
                 self.switch_boss(self.boss_id % 3 + 1)
@@ -1675,13 +1675,13 @@ class ArenaScene:
         if not self.battle_finished:
             self.finish_battle()
 
-    def debug_jump_to_reseal(self):
+    def debug_jump_to_final(self):
         if self.scene_manager is None:
             return
-        from reseal_scene import ReSealScene
+        from final_boss_scene import FinalBossScene
         from run_state import RunState
 
-        self.scene_manager.change_scene(ReSealScene(self.scene_manager, self.run_state or RunState()))
+        self.scene_manager.change_scene(FinalBossScene(self.scene_manager, self.run_state or RunState()))
 
     def switch_boss(self, boss_id):
         self.boss_id = boss_id

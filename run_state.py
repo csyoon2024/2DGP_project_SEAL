@@ -99,7 +99,7 @@ class RunState:
     records: list = field(default_factory=list)  # 지난 전투들의 BattleRecord
     battles_cleared: int = 0
     # 보스별로 전투가 끝났을 때 부서져 있던 부위 이름 (boss_id → tuple).
-    #   재봉인 구간(ReSealScene)에서 보스 1·2가 그 상태 그대로 다시 나온다
+    #   최종 보스전 1페이즈(FinalBossScene)에서 보스 1·2가 그 상태 그대로 다시 나온다
     broken_parts: dict = field(default_factory=dict)
 
     def skill_choices(self, rng=None):

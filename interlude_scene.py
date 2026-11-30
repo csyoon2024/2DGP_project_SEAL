@@ -71,12 +71,12 @@ class InterludeScene:
         self.run_state.add_skill(self.choices[self.selected])
         next_boss = self.run_state.next_boss_id()
         if self.run_state.is_final_boss(next_boss):
-            # 최종 보스 앞에는 재봉인 구간(보스 1·2 동시)이 있다. 끝나면 끊김 없이 최종 보스전
-            from reseal_scene import ReSealScene
+            # 최종 보스전은 3페이즈 — 1페이즈에 보스 1·2가 양옆에서 합류한다 (final_boss_scene.py)
+            from final_boss_scene import FinalBossScene
 
-            self.scene_manager.change_scene(ReSealScene(self.scene_manager, self.run_state))
+            self.scene_manager.change_scene(FinalBossScene(self.scene_manager, self.run_state))
             return
-        # 다음 전투: 보스 1 → 보스 2 → (재봉인) → 보스 3
+        # 다음 전투: 보스 1 → 보스 2 → 최종 보스(3페이즈)
         self.scene_manager.change_scene(
             ArenaScene(self.scene_manager, self.run_state, self.run_state.next_boss_id())
         )
