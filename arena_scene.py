@@ -1792,23 +1792,23 @@ class ArenaScene:
             # 씬 매니저 없이 단독 실행된 경우 — GameFramework가 이 값을 보고 루프를 끝낸다
             self.quit_requested = True
             return
-        from chase_scene import ChaseScene
+        from seal_rite_scene import SealRiteScene
 
         record = self.battle_record()
         self.run_state.record_battle(record)
-        # 부서진 채로 끝난 부위를 기억해 둔다 (재봉인 구간에서 그대로 이어진다)
+        # 부서진 채로 끝난 부위를 기억해 둔다 (봉인 의식과 최종 보스전 1페이즈에서 그대로 이어진다)
         self.run_state.record_broken_parts(self.boss_id, self.boss.broken_part_names())
         self.battle_finished = True  # 한 번만 전환한다
         if self.run_state.is_final_boss(self.boss_id):
-            # 최종 보스 — 추격 없이 엔딩
+            # 최종 보스 — 봉인 의식 없이 엔딩
             from ending_scene import EndingScene
 
             self.scene_manager.change_scene(EndingScene(self.scene_manager, self.run_state))
             return
-        # 봉인 직후, 봉인이 깨지기 전에 다음 방으로 달린다 (추격 구간 → 결과·기술 선택 → 다음 보스전).
-        #   체력은 이번 전투에서 남은 만큼 들고 간다 (다음 보스전 시작 때 가득 찬다)
+        # 쓰러진 보스를 사슬로 봉인한다 (봉인 의식 → 결과·기술 선택 → 다음 보스전).
+        #   감은 사슬 수가 다음 전투 시작 게이지를 유리하게 한다
         self.scene_manager.change_scene(
-            ChaseScene(self.scene_manager, self.run_state, record, self.player_health)
+            SealRiteScene(self.scene_manager, self.run_state, record, self.boss_id)
         )
 
     def recover_health_from_pushback(self):
