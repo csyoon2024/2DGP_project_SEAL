@@ -158,6 +158,11 @@ PLAYER_HIT_SHAKE = (12, 0.20)  # 플레이어 피격 (이전 8, 0.15)
 BOSS_IMPACT_SHAKE = (10, 0.15)  # 보스 공격 착탄 (이전엔 패턴별 6~12) — 모든 패턴 같은 값
 SLAM_DOUBLE_FIRST_SHAKE_RATIO = 0.75  # 연속 내리찍기 첫 타는 둘째 타보다 약하게 (이전 6:8 비율 유지)
 DELAYED_HIT_SHAKE_RATIO = 0.6  # 뒷줄 시간차 타격은 퍼져 나온 여진이라 약하게 (이전과 같다)
+# 맞은 부위 반응 — 보스 전체는 움직이지 않고(x 고정) 맞은 그 부위만
+PART_HIT_FLASH_TIME = 0.06  # 맞은 부위가 하얗게 번쩍이는 시간 (60fps 4프레임)
+PART_HIT_FLASH_ALPHA = 210  # 번쩍임 실루엣 불투명도 — 원래 색이 거의 안 보일 만큼
+PART_RECOIL_PX = 6  # 타격 방향으로 밀리는 거리 (화면 px)
+PART_RECOIL_TIME = 0.12  # 밀렸다가 제자리로 돌아오는 시간
 
 # 부위 파괴 연출
 PART_BREAK_SHAKE = (18, 0.35)  # 팔이 부서지는 순간 화면 흔들림 (이전 14, 0.30)
@@ -1500,6 +1505,8 @@ class ArenaScene:
         # 보스를 그릴 때 갱신하는 부위 화면 좌표 (조준 표시·사슬 파편용, 그리기 전용)
         self.boss_geometry = None
         self.chain_shards = []
+        # 맞은 부위 연출 타이머 (부위 이름 → {"hit": 초, "recoil": 초, "dir": ±1}). 보스마다 따로
+        self.part_fx = {}
         # 히트스톱 남은 시간 — 0보다 크면 update가 게임 로직을 건너뛴다 (연출 타이머만 돈다)
         self.hitstop_timer = 0.0
         # 보스 3 재생 연출 남은 시간 (팔 이름 → 초)
@@ -1903,6 +1910,9 @@ class ArenaScene:
     def strike_boss(self):
         """공격 적중 처리. 핵이면 게이지, 팔이면 내구도 (게이지는 안 민다)."""
         part = self.attack_target_part()
+        if not self.boss.part_broken(part):
+            # 부서진 팔은 맞아도 아무 일이 없으므로 반응도 없다
+            self.trigger_part_reaction(part)
         if part == "core":
             # 획득량은 적중 전 기세로 정한다
             self.seal_gauge.player_attack_hit(self.attack_type, self.momentum)
@@ -1913,6 +1923,35 @@ class ArenaScene:
             for broken in self.boss.damage_part(part, PART_DAMAGE[self.attack_type]):
                 self.on_part_broken(broken, armor_stage)
         return part
+
+    def trigger_part_reaction(self, part):
+        """맞은 부위가 번쩍이고, 플레이어가 바라보는(때린) 방향으로 살짝 밀렸다 돌아온다."""
+        self.part_fx[part] = {
+            "hit": PART_HIT_FLASH_TIME,
+            "recoil": PART_RECOIL_TIME,
+            "dir": self.facing_direction,
+        }
+
+    @staticmethod
+    def tick_part_fx(part_fx, fixed_delta):
+        for part in list(part_fx):
+            fx = part_fx[part]
+            fx["hit"] = max(0.0, fx["hit"] - fixed_delta)
+            fx["recoil"] = max(0.0, fx["recoil"] - fixed_delta)
+            if fx["hit"] <= 0 and fx["recoil"] <= 0:
+                del part_fx[part]
+
+    def part_flashing(self, part):
+        fx = self.part_fx.get(part)
+        return fx is not None and fx["hit"] > 0
+
+    def part_recoil_px(self, part):
+        """지금 그 부위를 옆으로 미는 화면 px. 맞는 순간 가장 멀고 0.12초 동안 부드럽게 돌아온다."""
+        fx = self.part_fx.get(part)
+        if fx is None or fx["recoil"] <= 0:
+            return 0.0
+        t = fx["recoil"] / PART_RECOIL_TIME  # 1 → 0
+        return fx["dir"] * PART_RECOIL_PX * t * t * (3.0 - 2.0 * t)
 
     def count_chain_echo(self, part):
         """쇠사슬 메아리: 기본 공격 적중을 세고, 3번째에 게이지를 더 민다. 강공격은 세지 않는다."""
@@ -2212,6 +2251,7 @@ class ArenaScene:
             self.invulnerability_timer - fixed_delta,
         )
         self.boss_hit_timer = max(0.0, self.boss_hit_timer - fixed_delta)
+        self.tick_part_fx(self.part_fx, fixed_delta)
         self.screen_shake_timer = max(0.0, self.screen_shake_timer - fixed_delta)
         self.impact_flash_timer = max(0.0, self.impact_flash_timer - fixed_delta)
         self.screen_shake_frame += 1
@@ -2230,7 +2270,7 @@ class ArenaScene:
             ):
                 if self.resolve_attack_hit():
                     self.successful_hits += 1
-                    self.boss_hit_timer = 0.06
+                    self.boss_hit_timer = PART_HIT_FLASH_TIME
                     sfx.play("attack_hit" if self.attack_type == "basic" else "heavy_hit")
                     self.trigger_screen_shake(*ATTACK_HIT_SHAKE[self.attack_type])
                     self.trigger_hitstop(self.attack_type)
@@ -2280,6 +2320,7 @@ class ArenaScene:
         self.screen_shake_timer = max(0.0, self.screen_shake_timer - fixed_delta)
         self.impact_flash_timer = max(0.0, self.impact_flash_timer - fixed_delta)
         self.boss_hit_timer = max(0.0, self.boss_hit_timer - fixed_delta)
+        self.tick_part_fx(self.part_fx, fixed_delta)
         self.screen_shake_frame += 1
 
     def update_gauge(self, fixed_delta):
@@ -2981,11 +3022,12 @@ class ArenaScene:
         tints = dict(BOSS_LAYER_TINTS.get(self.boss_id, {}))
         if self.boss_defeated:
             tints = {name: BOSS_SPRITE_DEFEATED_RGB for name in ("body", "arm_l", "arm_r")}
-        flash = self.boss_hit_timer > 0
         alpha = self.boss_draw_alpha
-        layout.draw("body", color=tints.get("body"), alpha=alpha)
-        if flash:
-            layout.draw("body", "silhouette", BOSS_SPRITE_FLASH_RGB, 170)
+        # 핵에 맞으면 몸통이 번쩍이고 밀린다 (장갑은 draw_armor가 따로)
+        body_dx = self.part_recoil_px("core")
+        layout.draw("body", color=tints.get("body"), alpha=alpha, offset_x=body_dx)
+        if self.part_flashing("core"):
+            layout.draw("body", "silhouette", BOSS_SPRITE_FLASH_RGB, PART_HIT_FLASH_ALPHA, offset_x=body_dx)
         core = pico(layout.core())
         if eye_glow > 0:
             # 유도탄: 가슴의 붉은 핵이 밝아진다 (구체가 여기서 나간다)
@@ -3007,7 +3049,9 @@ class ArenaScene:
                     layout.draw(name, "silhouette", REGEN_PULSE_RGB, round((60 + 120 * urgency) * pulse + 30))
                 continue
             # 사슬: 팔 가운데에서 그 아래 땅으로 — 떠 있는 팔이 대좌에 묶여 있다
+            arm_dx = self.part_recoil_px(name)
             start = pico(layout.center(name))
+            start = (start[0] + arm_dx, start[1])  # 사슬도 밀린 팔을 따라간다 (땅 쪽 끝은 그대로)
             anchor = pico(layout.chain_anchor(name))
             regen_left = self.regen_fx.get(name)
             if regen_left is not None:
@@ -3018,9 +3062,9 @@ class ArenaScene:
             else:
                 draw_chain_line(*start, *anchor, scale * 1.4, alpha)
             chains[side] = (start, anchor)
-            layout.draw(name, color=tints.get(name), alpha=alpha)
-            if flash:
-                layout.draw(name, "silhouette", BOSS_SPRITE_FLASH_RGB, 170)
+            layout.draw(name, color=tints.get(name), alpha=alpha, offset_x=arm_dx)
+            if self.part_flashing(name):
+                layout.draw(name, "silhouette", BOSS_SPRITE_FLASH_RGB, PART_HIT_FLASH_ALPHA, offset_x=arm_dx)
             if regen_left is not None:
                 layout.draw(name, "silhouette", BOSS_SPRITE_FLASH_RGB, round(220 * regen_left / REGEN_FX_TIME))
         return {
@@ -3075,6 +3119,7 @@ class ArenaScene:
 
     def armor_points(self, grow=0.0):
         x, y, radius = self.boss_geometry["core"]
+        x += self.part_recoil_px("armor")
         r = radius * ARMOR_RADIUS_SCALE + grow
         # 위아래가 뾰족한 육각형 (가로로 조금 넓게)
         return [
@@ -3085,11 +3130,14 @@ class ArenaScene:
     def draw_armor(self):
         """보스 2 장갑판 — 핵을 덮는 육각 철판. 깎일수록 금이 늘어난다."""
         x, y, radius = self.boss_geometry["core"]
+        x += self.part_recoil_px("armor")
         outer = self.armor_points(3 * view_zoom)
         inner = self.armor_points()
         draw_polygon(outer, [(34, 36, 48, 255)] * 6)
         top, bottom = (104, 112, 140, 255), ARMOR_RGB + (255,)
         draw_polygon(inner, [top, top, bottom, bottom, bottom, top])
+        if self.part_flashing("armor"):
+            draw_polygon(inner, [BOSS_SPRITE_FLASH_RGB + (PART_HIT_FLASH_ALPHA,)] * 6)
         set_draw_rgb(*ARMOR_EDGE_RGB, 220)
         draw_polyline(inner)
         r = radius * ARMOR_RADIUS_SCALE
@@ -3132,8 +3180,9 @@ class ArenaScene:
             center_x = sum(x for x, _ in points) / 4
             durability = self.boss.part_durability[name]
             damaged = durability < self.part_total(name)
-            if aimed == name:
-                layout.draw(name, "silhouette", AIM_RGB, 110)
+            if aimed == name and not self.part_flashing(name):
+                # 번쩍이는 동안은 파란 덮개를 빼 흰색이 그대로 보이게 (0.06초)
+                layout.draw(name, "silhouette", AIM_RGB, 110, offset_x=self.part_recoil_px(name))
             if aimed == name or damaged:
                 self.draw_part_bar(name, (center_x, top - 14 * view_zoom), 0, bright=aimed == name)
 
@@ -3144,7 +3193,7 @@ class ArenaScene:
         """장갑 조준 표시: 윤곽 발광 + 내구도. 깎였으면 조준이 아니어도 흐린 막대."""
         x, y, radius = self.boss_geometry["core"]
         damaged = self.boss.part_durability["armor"] < self.part_total("armor")
-        if aimed:
+        if aimed and not self.part_flashing("armor"):
             draw_radial_glow(x, y, radius * 2.2, radius * 2.0, AIM_RGB, 110)
             set_draw_rgb(170, 214, 255, 240)
             draw_polyline(self.armor_points(2 * view_zoom))

@@ -224,7 +224,8 @@ class Layout:
         gx, gy = _rotate(cx, cy, self.global_angle)
         return self.foot_screen[0] + gx * self.scale, self.foot_screen[1] + gy * self.scale
 
-    def draw(self, name, texture_key="sprite", color=None, alpha=255):
+    def draw(self, name, texture_key="sprite", color=None, alpha=255, offset_x=0.0):
+        """offset_x: 그리기만 옆으로 미는 화면 px (피격 밀림 — 판정·좌표 계산과 무관)."""
         sheet = _state["sheets"][name]
         texture = sheet[texture_key]
         if texture is None:
@@ -236,7 +237,7 @@ class Layout:
         px, py = self._pivot(name)
         sx, sy = self.to_screen(name, px, py)
         dst = sdl2.SDL_FRect(
-            sx - px * self.scale, sy - py * self.scale, CELL[0] * self.scale, CELL[1] * self.scale
+            sx - px * self.scale + offset_x, sy - py * self.scale, CELL[0] * self.scale, CELL[1] * self.scale
         )
         center = sdl2.SDL_FPoint(px * self.scale, py * self.scale)
         r, g, b = color or (255, 255, 255)

@@ -49,7 +49,7 @@ CARRY_FIELDS = (
 )
 
 # 보스마다 따로 가지는 상태 — focused가 self의 같은 이름 속성과 주고받는다
-SLOT_FIELDS = ("boss", "boss_id", "boss_geometry", "boss_eye_screen", "boss_hit_timer", "regen_fx")
+SLOT_FIELDS = ("boss", "boss_id", "boss_geometry", "boss_eye_screen", "boss_hit_timer", "regen_fx", "part_fx")
 
 
 class ReSealScene(ArenaScene):
@@ -73,6 +73,7 @@ class ReSealScene(ArenaScene):
                     "boss_eye_screen": self.boss_eye_screen,
                     "boss_hit_timer": 0.0,
                     "regen_fx": {},
+                    "part_fx": {},
                 }
             )
         self.focus_index = 0
@@ -135,6 +136,7 @@ class ReSealScene(ArenaScene):
         for index, slot in enumerate(self.slots):
             if index != self.focus_index:
                 slot["boss_hit_timer"] = max(0.0, slot["boss_hit_timer"] - fixed_delta)
+                self.tick_part_fx(slot["part_fx"], fixed_delta)
         super().update(fixed_delta)
         if self.resealed:
             self.seal_elapsed += fixed_delta
