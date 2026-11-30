@@ -47,11 +47,8 @@ SEAL_COMPLETE_DELAY = 0.30  # 5겹째가 감긴 뒤 봉인 완료 소리까지 (
 
 # --- 보스 ------------------------------------------------------------------
 # 무릎 꿇린 모습: 발을 단상 윗면 아래로 이만큼 내리고 윗면 아래는 잘라 그린다 (다리가 묻힌다)
-#   보스 스프라이트 칸 px 단위 — 그릴 때 스프라이트 배율을 곱해 보스 크기와 같이 줄어든다.
-#   (예전 화면 78px·24px ÷ 그때 배율 1.29. 스프라이트를 판정 몸통 폭에 맞춰 절반으로 줄이자
-#    고정 78px은 몸의 절반 가까이를 묻었다)
-KNEEL_SINK_CELL = 60
-KNEEL_LEAN_CELL = 19  # 몸이 한쪽으로 살짝 기운다 (기울기는 화면 px로 — 스프라이트가 각도로 바꾼다)
+KNEEL_SINK_PX = 78
+KNEEL_LEAN_PX = 24  # 몸이 한쪽으로 살짝 기운다 (기울기는 화면 px로 — 스프라이트가 각도로 바꾼다)
 # 라운드별 저항: 보스 흔들림 폭(px)과 핵 밝기(0~1). 라운드가 오를수록 크게
 RESIST_SHAKE_PX = {1: 1.0, 2: 2.0, 3: 3.5, 4: 5.5, 5: 8.0}
 RESIST_EYE = {1: 0.15, 2: 0.30, 3: 0.50, 4: 0.70, 5: 0.95}
@@ -351,14 +348,10 @@ class SealRiteScene(ArenaScene):
         shake = self.boss_shake_px()
         eye = RESIST_EYE[self.resist_round()]
         eye = min(1.0, eye + 0.6 * (self.struggle_timer / RESOLVE_FAIL_TIME))  # 몸부림칠 때 확 밝아진다
-        # 스프라이트 배율 (draw_boss_sprite와 같은 식, 평시·돌진 없음) — 무릎 깊이·기울기를 보스 크기에 맞춘다
-        kind = boss_sprite.kind_for_boss(self.boss_id)
-        scale = (arena.boss_desired_scale(False, 0.0) * arena.BOSS_BODY_HALF_WIDTH
-                 / boss_sprite.torso_half(kind) * arena.view_zoom)
         arena.set_clip_above(burial_y)  # 단상 윗면 아래(무릎 아래)는 그리지 않는다
         try:
             self.boss_geometry = self.draw_boss_sprite(
-                x + shake, burial_y - KNEEL_SINK_CELL * scale, KNEEL_LEAN_CELL * scale + shake * 1.5, 0.0, eye
+                x + shake, burial_y - KNEEL_SINK_PX * arena.view_zoom, KNEEL_LEAN_PX + shake * 1.5, 0.0, eye
             )
         finally:
             arena.clear_clip()

@@ -108,10 +108,7 @@ Which part you hit depends on your logical x on the front platform, not on where
 the arm is drawn (arms swing far in some poses). The core zone is derived from
 the body's drawn half width (`BOSS_BODY_HALF_WIDTH` × boss scale ÷ logical px at
 the boss depth, about 96) plus a 6-unit margin, so it is 348–552; the arms take
-300–348 and 552–600. Boss sprites are scaled so their body half width at core
-height (`torso_half`, recorded by `tools/split_boss_sheet.py`) matches that same
-body half width, so the drawn body is the core zone and the idle arms sit over
-the arm zones. Once you aim at a part it stays aimed until you move 15
+300–348 and 552–600. Once you aim at a part it stays aimed until you move 15
 units past the boundary (`boss.AIM_HYSTERESIS`), and the aim marker and the hit
 use the same value. The aimed part glows with a full outline whatever its pose
 (arm = orange, core/armor = sky blue), and a marker of the same color sits under

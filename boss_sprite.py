@@ -103,11 +103,6 @@ def body_height(kind="boss1"):
     return SHEET_SETS[kind]["body_height"]
 
 
-def torso_half(kind="boss1"):
-    """핵 높이에서 잰 몸통 반폭 (칸 px, tools/split_boss_sheet.py가 기록). 장면이 판정 몸통 폭에 맞춘다."""
-    return _states[kind]["torso_half"]
-
-
 def _arm_pivot(kind, name, box):
     x0, y0, x1, y1 = box
     if kind == "boss2":
@@ -134,10 +129,7 @@ def _load(kind):
         sheets[name] = sheet
     frames = meta["frames"]
     pivots = {name: _arm_pivot(kind, name, frames[REFERENCE_FRAME]["boxes"][name]) for name in ("arm_l", "arm_r")}
-    # 몸통 반폭 (핵 높이, 칸 px). 예전 메타에 없으면 대기 프레임 몸통 상자 반폭으로 대신한다
-    x0, _, x1, _ = frames[REFERENCE_FRAME]["boxes"]["body"]
-    torso = meta.get("torso_half", (x1 - x0) / 2)
-    return {"sheets": sheets, "frames": frames, "foot": tuple(meta["foot"]), "pivots": pivots, "torso_half": torso}
+    return {"sheets": sheets, "frames": frames, "foot": tuple(meta["foot"]), "pivots": pivots}
 
 
 def foot(kind="boss1"):
