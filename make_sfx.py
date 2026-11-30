@@ -1,4 +1,4 @@
-"""효과음 생성기 — 표준 라이브러리(wave, struct, math, random)만으로 assets/sfx/*.wav 14개를 만든다.
+"""효과음 생성기 — 표준 라이브러리(wave, struct, math, random)만으로 assets/sfx/*.wav 22개를 만든다.
 
     .venv/Scripts/python.exe make_sfx.py
 
@@ -246,26 +246,45 @@ def part_break():
     )
 
 
+# 교회 종의 비화성 배음 (기본음 대비 비율, 크기, 1/10로 줄어드는 초). 낮은 쪽이 오래 운다 —
+#   밝은 사인 화음 대신 이 배음을 낮은 음에 얹으면 무겁고 어두운 "봉인의 종"이 된다
+BELL_PARTIALS = (
+    (0.50, 0.55, 2.4),  # 허밍음 — 한 옥타브 아래, 가장 길게
+    (1.00, 1.00, 1.6),
+    (1.19, 0.55, 1.2),  # 단3도 — 종이 단조로 들리는 이유
+    (1.50, 0.40, 0.9),
+    (2.00, 0.35, 0.7),
+    (2.51, 0.20, 0.45),
+    (2.66, 0.18, 0.40),
+    (3.01, 0.12, 0.30),
+)
+
+
+def bell(n, freq, length_scale=1.0, brightness=1.0):
+    """낮은 종 한 번. brightness < 1이면 위 배음을 더 줄여 둔탁하게."""
+    out = [0.0] * n
+    for index, (ratio, gain, tail) in enumerate(BELL_PARTIALS):
+        partial = mul(tone(n, freq * ratio), exp_decay(n, tail * length_scale))
+        g = gain * (brightness ** index)
+        for i in range(n):
+            out[i] += partial[i] * g
+    strike = mul(lowpass(tone(n, freq * 4.2), 1500), exp_decay(n, 0.02))  # 때리는 순간의 쇳소리
+    return [a + 0.25 * b for a, b in zip(out, strike)]
+
+
 def seal_complete():
-    """800ms: 음이 위로 세 번 올라가는 화음 (봉인 완료 — 장3화음이 단계마다 한 칸씩 오른다)."""
-    n = sample_count(0.800)
-    root = 261.63  # C4
-    steps = (
-        (0.00, (1.0, 1.25, 1.5)),        # C 장3화음
-        (0.18, (1.5, 1.875, 2.25)),      # G (한 단계 위)
-        (0.36, (2.0, 2.5, 3.0)),         # C 한 옥타브 위 — 마지막 음은 길게 울린다
-    )
+    """1.2초: 낮은 종이 세 번 — 봉인이 닫힌다 (A단조로 내려앉는다: A3 → E3 → A2).
+
+    예전의 밝은 장3화음 상승은 어두운 분위기와 맞지 않았다. 종소리는 무겁고 길게 남는다.
+    """
+    length = 1.20
+    n = sample_count(length)
     layers = []
-    for index, (start, ratios) in enumerate(steps):
-        length = 0.800 - start
-        m = sample_count(length)
-        tail = 0.18 if index < 2 else 0.40
-        env = mul(envelope(m, 0.010, 1.0), exp_decay(m, tail))
-        for ratio in ratios:
-            # 사인 + 약한 2배음: 종소리처럼 맑게
-            voice = [a + 0.25 * b for a, b in zip(tone(m, root * ratio), tone(m, root * ratio * 2))]
-            layers.append((mul(voice, env), 0.35, start))
-    return mix(n, *layers)
+    # 노트북 스피커는 150Hz 아래가 거의 안 나온다 — 마지막 종도 A2(110Hz)까지만 내린다
+    for start, freq, gain in ((0.00, 220.0, 0.8), (0.22, 164.81, 0.9), (0.44, 110.0, 1.0)):
+        m = sample_count(length - start)
+        layers.append((bell(m, freq, 0.55, 0.8), gain, start))
+    return soft_clip(mix(n, *layers), 1.3)
 
 
 def chain_wind():
@@ -350,6 +369,119 @@ def awaken_roar():
     return soft_clip(mix(n, (growl, 1.0, 0.0), (rasp, 0.35, 0.0), (clang, 0.45, 0.0)), 2.0)
 
 
+def echo(samples, taps=((0.043, 0.45), (0.089, 0.32), (0.151, 0.22), (0.233, 0.14)), tail=0.0):
+    """여러 갈래 지연을 섞어 돌방 같은 잔향을 만든다. tail초만큼 길이를 늘려 꼬리를 남긴다."""
+    n = len(samples) + sample_count(tail)
+    out = samples + [0.0] * (n - len(samples))
+    for delay, gain in taps:
+        d = sample_count(delay)
+        for i in range(len(samples)):
+            j = i + d
+            if j < n:
+                out[j] += samples[i] * gain
+    return lowpass(out, 2400)  # 잔향은 높은 소리를 먹는다 — 더 어둡게
+
+
+def pad(n, freqs, attack, cutoff, detune=0.004):
+    """톱니파 둘을 살짝 어긋나게 겹친 화음 (낮은 현·관악 같은 바탕). 천천히 차오른다."""
+    out = [0.0] * n
+    for freq in freqs:
+        for d in (-detune, detune):
+            voice = sweep(n, freq * (1 + d), freq * (1 + d), "saw")
+            for i in range(n):
+                out[i] += voice[i]
+    swell = envelope(n, attack, 1.4, hold=attack * 0.5)
+    return mul(lowpass(out, cutoff), swell)
+
+
+def ui_move_dark():
+    """60ms: 메뉴 이동 — 낮고 둔한 쇠붙이 똑 (밝은 딸깍 대신)."""
+    n = sample_count(0.060)
+    thump = mul(sweep(n, 220, 140), exp_decay(n, 0.025))
+    tick = mul(lowpass(white_noise(n), 900), exp_decay(n, 0.008))
+    return mix(n, (thump, 1.0, 0.0), (tick, 0.5, 0.0))
+
+
+def ui_confirm_dark():
+    """300ms: 메뉴 결정 — 무거운 쇠 걸쇠가 걸리는 텅 + 짧은 낮은 울림."""
+    n = sample_count(0.300)
+    clunk = mul(lowpass(white_noise(n), 1200), exp_decay(n, 0.03))
+    body = mul(sweep(n, 160, 90), exp_decay(n, 0.10))
+    ring = mul([a + 0.6 * b for a, b in zip(tone(n, 311), tone(n, 467))], exp_decay(n, 0.18))
+    return soft_clip(mix(n, (clunk, 0.8, 0.0), (body, 1.0, 0.0), (ring, 0.25, 0.01)), 1.5)
+
+
+def ui_pause_dark():
+    """550ms: 일시정지 — 사슬이 한 번 출렁이며 내려앉는 소리 (낮은 쿵 + 둔한 고리 몇 개)."""
+    n = sample_count(0.550)
+    boom = mul(sweep(n, 90, 45), exp_decay(n, 0.22))
+    layers = [(boom, 1.0, 0.0)]
+    for k, start in enumerate((0.0, 0.05, 0.11, 0.19)):
+        m = sample_count(0.05)
+        clink = lowpass(mul(tone(m, 700 - 80 * k), exp_decay(m, 0.02)), 1100)
+        layers.append((clink, 0.35, start))
+    return echo(mix(n, *layers))
+
+
+def game_start_dark():
+    """2.2초: 게임 시작 — 아주 낮은 종 하나와 쇠를 긁는 소리 (봉인의 문이 열린다)."""
+    length = 2.2
+    n = sample_count(length)
+    toll = bell(n, 98.0, 1.0, 0.75)  # G2 — 화면이 바뀐 뒤에도 길게 울린다 (G1은 작은 스피커에서 안 들린다)
+    scrape = mul(lowpass(highpass(white_noise(n), 500, 300), 1600, 700), envelope(n, 0.08, 2.0))
+    return soft_clip(mix(n, (toll, 1.0, 0.0), (scrape, 0.25, 0.0)), 1.2)
+
+
+def jingle_seal_good():
+    """2.4초: 봉인 의식을 잘 마쳤다 — 단조 화음이 차오르다 마지막에 열린 5도로 가라앉는다 (어둡지만 해결)."""
+    length = 2.4
+    n = sample_count(length)
+    a_minor = pad(sample_count(1.3), (110.0, 130.81, 164.81), 0.25, 900)  # A2 C3 E3
+    open_fifth = pad(sample_count(1.3), (110.0, 164.81, 220.0), 0.10, 1100)  # A2 E3 A3 — 3도가 빠져 엄숙하다
+    toll = bell(sample_count(1.6), 110.0, 0.7, 0.7)
+    body = mix(n, (a_minor, 0.5, 0.0), (open_fifth, 0.55, 1.0), (toll, 0.8, 1.0))
+    return soft_clip(echo(body)[:n], 1.2)
+
+
+def jingle_seal_weak():
+    """2.4초: 봉인이 약했다 — 낮은 단조 화음이 반음씩 미끄러져 내려간다 (불안하게 남는다)."""
+    length = 2.4
+    n = sample_count(length)
+    first = pad(sample_count(1.2), (110.0, 130.81, 164.81), 0.20, 800)  # A단조
+    second = pad(sample_count(1.4), (103.83, 123.47, 155.56), 0.15, 700)  # G#단조 — 반음 아래로 처진다
+    toll = bell(sample_count(1.4), 103.83, 0.6, 0.5)
+    body = mix(n, (first, 0.55, 0.0), (second, 0.55, 1.0), (toll, 0.6, 1.0))
+    return soft_clip(echo(body)[:n], 1.2)
+
+
+def jingle_death():
+    """2.8초: 쓰러짐 — 깊은 종이 증4도(악마의 음정)로 부딪히며 떨어지고 땅울림이 깔린다."""
+    length = 2.8
+    n = sample_count(length)
+    toll_a = bell(n, 146.83, 0.9, 0.7)  # D3
+    toll_b = bell(sample_count(length - 0.35), 103.83, 1.0, 0.6)  # G#2 — D와 증4도
+    rumble = mul(lowpass(white_noise(n), 160), envelope(n, 0.3, 1.5))
+    drop = mul(sweep(n, 70, 30), exp_decay(n, 0.9))
+    return soft_clip(mix(n, (toll_a, 0.8, 0.0), (toll_b, 0.9, 0.35), (rumble, 0.6, 0.0), (drop, 0.5, 0.0)), 1.4)
+
+
+def jingle_ending():
+    """4.0초: 엔딩 — 느린 화음 진행 Am → F → E(으뜸으로 끝나지 않는다)와 멀리서 울리는 종. 쓸쓸한 마무리."""
+    length = 4.0
+    n = sample_count(length)
+    chords = (
+        (0.0, (110.0, 130.81, 164.81)),  # Am
+        (1.3, (87.31, 110.0, 130.81)),  # F
+        (2.6, (82.41, 103.83, 123.47)),  # E — 단조 곡의 딸림화음, 닫히지 않은 채 남는다
+    )
+    layers = []
+    for start, freqs in chords:
+        layers.append((pad(sample_count(1.7), freqs, 0.45, 700), 0.45, start))
+    for start, freq in ((0.0, 110.0), (2.6, 82.41)):  # A2, E2
+        layers.append((bell(sample_count(length - start), freq, 0.9, 0.6), 0.7, start))
+    return soft_clip(echo(mix(n, *layers))[:n], 1.1)
+
+
 SOUNDS = {
     "attack_swing.wav": attack_swing,
     "attack_hit.wav": attack_hit,
@@ -366,6 +498,15 @@ SOUNDS = {
     "chain_tighten.wav": chain_tighten,
     "chain_loosen.wav": chain_loosen,
     "awaken_roar.wav": awaken_roar,
+    # 어두운 분위기에 맞춘 메뉴 소리·징글 (예전 Kenney ogg 대신)
+    "ui_move.wav": ui_move_dark,
+    "ui_confirm.wav": ui_confirm_dark,
+    "ui_pause.wav": ui_pause_dark,
+    "game_start.wav": game_start_dark,
+    "jingle_seal_good.wav": jingle_seal_good,
+    "jingle_seal_weak.wav": jingle_seal_weak,
+    "jingle_death.wav": jingle_death,
+    "jingle_ending.wav": jingle_ending,
 }
 
 

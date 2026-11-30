@@ -4,8 +4,8 @@
     sfx.play("part_break")  # 이번 프레임에 낼 소리로 예약만 한다
     sfx.flush()             # 프레임마다 한 번 (GameFramework가 update 뒤에 부른다) — 실제 재생
 
-wav는 make_sfx.py가 assets/sfx/에 만든다. UI 소리와 징글(ogg)은 Kenney 에셋(CC0,
-assets/KENNEY_LICENSE.txt)에서 골라 같은 폴더에 넣었다. 오디오 장치가 없거나 파일이 없으면 그 소리만
+wav는 모두 make_sfx.py가 assets/sfx/에 만든다 (메뉴 소리·징글 포함 — 어두운 분위기에 맞춰
+낮은 종·단조 화음·쇠사슬 소리로 합성한다). 오디오 장치가 없거나 파일이 없으면 그 소리만
 조용히 빠지고 게임은 그대로 돈다. load_all을 부르지 않은 상태(시뮬레이션·테스트)에서는
 play가 아무것도 하지 않으므로 게임 로직에는 영향이 없다.
 
@@ -28,7 +28,7 @@ SFX_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "sf
 #   하이라이트 둘만 128이고 나머지는 서로 겹쳐도 넘치지 않을 만큼 낮춰 둔다.
 VOLUMES = {
     "part_break": 128,     # 하이라이트 — 가장 크게
-    "seal_complete": 128,  # 페이즈 클리어·봉인 — 가장 크게 (가끔만 난다)
+    "seal_complete": 128,  # 페이즈 클리어·봉인 — 낮은 종 세 번, 가장 크게 (가끔만 난다)
     "chain_wind": 116,     # 최종 보스 흡수 — 사슬이 감긴다. 전투에서 한 번뿐인 큰 연출
     "chain_tighten": 96,   # 봉인 의식 성공 — 조여지는 손맛 (다른 소리가 거의 없는 구간)
     "chain_loosen": 100,   # 봉인 의식 실패 — 성공보다 둔하고 조금 크게, 놓친 게 분명하게
@@ -41,19 +41,18 @@ VOLUMES = {
     "attack_swing": 40,    # 휘두를 때마다 — 적중음에 묻히는 정도로
     "dodge": 40,           # 회피도 자주 쓴다
     "lane_switch": 24,     # 가장 작게 — 발 디딤 정도의 존재감
-    # --- Kenney ogg (원본 크기가 제각각이라 측정한 최대 진폭에 맞춰 낮췄다) -------------
-    "ui_move": 48,          # 메뉴 항목 이동 (rollover2, 최대 0.81) — 자주 나니 작게
-    "ui_confirm": 72,       # 메뉴 결정 (click3, 최대 0.81)
-    "ui_pause": 56,         # 일시정지 열기·닫기 (metalLatch, 최대 1.0 — 쇳소리라 작게도 잘 들린다)
-    "game_start": 80,       # 타이틀에서 시작 — 칼을 뽑는 소리 (knifeSlice, 최대 0.79)
-    "jingle_seal_good": 92,  # 봉인 의식 결과 2겹 이상 — 올라가며 끝나는 짧은 곡 (STEEL02)
-    "jingle_seal_weak": 92,  # 봉인 의식 결과 0~1겹 — 내려가며 끝난다 (STEEL01)
-    "jingle_death": 96,     # 쓰러짐(페이즈 다시 시작) — 크게 떨어지는 곡 (STEEL12)
-    "jingle_ending": 96,    # 엔딩 화면 (STEEL10)
+    # --- 메뉴 소리·징글 ----------------------------------------------------------
+    "ui_move": 44,          # 메뉴 항목 이동 — 낮은 똑. 자주 나니 작게
+    "ui_confirm": 70,       # 메뉴 결정 — 쇠 걸쇠 텅
+    "ui_pause": 76,         # 일시정지 열기·닫기 — 사슬이 출렁이는 쿵
+    "game_start": 104,      # 타이틀에서 시작 — 아주 낮은 종 (낮은 소리는 같은 진폭이면 작게 들려 크게)
+    "jingle_seal_good": 96,  # 봉인 의식 2겹 이상 — 단조 화음이 열린 5도로 가라앉는다
+    "jingle_seal_weak": 96,  # 봉인 의식 0~1겹 — 반음 아래로 처진다
+    "jingle_death": 104,    # 쓰러짐 — 증4도로 부딪히는 깊은 종
+    "jingle_ending": 100,   # 엔딩 — 느린 Am → F → E와 먼 종
 }
-# 파일 확장자: 기본은 .wav, 여기 있는 것만 .ogg
-OGG = {"ui_move", "ui_confirm", "ui_pause", "game_start",
-       "jingle_seal_good", "jingle_seal_weak", "jingle_death", "jingle_ending"}
+# 파일 확장자: 기본은 .wav, 여기 있는 것만 .ogg (지금은 없다)
+OGG = set()
 
 # 같은 프레임에 이 소리가 나면 함께 예약된 소리 중 이것들은 뺀다 (이미 그 타격감을 품고 있다)
 COVERS = {
@@ -61,7 +60,7 @@ COVERS = {
     "seal_complete": {"attack_hit", "heavy_hit", "impact", "telegraph", "part_break"},
 }
 # 하이라이트 소리가 울리는 시간(초, wav 길이) — 이 동안 새로 나는 다른 소리를 덕킹한다
-HIGHLIGHT_SECONDS = {"part_break": 0.50, "seal_complete": 0.80, "chain_wind": 1.35, "awaken_roar": 1.40}
+HIGHLIGHT_SECONDS = {"part_break": 0.50, "seal_complete": 1.20, "chain_wind": 1.35, "awaken_roar": 1.40}
 # 하이라이트가 울리는 동안 다른 소리의 배율 — 파괴음 꼬리 위에 피격·착탄이 얹혀도 파괴음이 앞에 선다
 DUCK_GAIN = 0.45
 # 한 프레임 두 번째 이후 소리의 배율 — 가장 큰 소리 하나가 앞에 서고 나머지는 받쳐 준다
