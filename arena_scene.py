@@ -103,10 +103,12 @@ MOMENTUM_SHATTER_TIME = 0.55
 MOMENTUM_SHARD_GRAVITY = 260  # 조각 낙하 가속 (플레이어 배율 단위/초²)
 
 # 보스 스프라이트(boss_sprite.py) 배치.
-#   몸통 높이(발 ~ 어깨 위, 시트마다 boss_sprite.body_height — 보스 1은 원본 칸 264px)를 도형 보스와
-#   같은 화면 높이에 맞춘다: 배율 = boss_desired_scale × BOSS_VISIBLE_HEIGHT / 몸통 높이
-#   (평시 뒷줄 ≈ 340px, 화면의 47%). 단 머리 위로 든 팔(칸 맨 위 0)까지 천장(615) 아래에
-#   들어오도록 배율을 줄인다. 보스 2는 전용 시트(boss2_*.png), 보스 1·3은 보스 1 시트를 쓴다
+#   몸통 폭을 판정 구역에 맞춘다: 핵 높이의 스프라이트 몸통 반폭(boss_sprite.torso_half, 칸 px)이
+#   도형 보스 몸통 반폭(BOSS_BODY_HALF_WIDTH × boss_desired_scale) — 곧 핵 판정 구역 — 과 같게
+#   배율 = boss_desired_scale × BOSS_BODY_HALF_WIDTH / torso_half.
+#   예전에는 몸통 높이를 도형 보스 높이(340px)에 맞춰 스프라이트가 두 배쯤 넓었고(몸통 반폭 ≈ 158px,
+#   핵 구역 ≈ 84px), 몸통 가장자리를 때리면 팔이 맞았다. 이제 보스가 그 절반 크기로 그려지고
+#   팔은 팔 구역 위에 온다. 천장(615) 제한은 그대로. 보스 2는 전용 시트, 보스 1·3은 보스 1 시트
 BOSS_SPRITE_MAX_LEAN = 12  # 돌진 기울기 상한 (도)
 BOSS_SPRITE_BROKEN_RGB = (118, 118, 128)  # 부서진 팔 — 원래 색에 곱해 생기 빠진 회색으로
 BOSS_SPRITE_DEFEATED_RGB = (80, 82, 92)
@@ -3354,7 +3356,7 @@ class ArenaScene:
         body_height = boss_sprite.body_height(kind)
         desired = (
             boss_desired_scale(self.boss_awaken_visual(), self.boss.forward_progress)
-            * BOSS_VISIBLE_HEIGHT / body_height * view_zoom
+            * BOSS_BODY_HALF_WIDTH / boss_sprite.torso_half(kind) * view_zoom
         )
         if self.boss_draw_scale != 1.0:
             desired *= self.boss_draw_scale
