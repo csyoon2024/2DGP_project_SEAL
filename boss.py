@@ -61,13 +61,52 @@ def telegraph_duration(pattern, phase, extra_scale=1.0):
 # 공격 가능 범위는 보스 중심 450 ± 155 = 295~605 (BASIC_ATTACK_REACH 120 + 보스 반폭 35).
 # 이름은 화면 기준 (보스 기준 좌우는 헷갈린다). 구역은 겹치지 않고, 295~300 / 600~605처럼
 # 구역 밖 끝자락은 가까운 팔로 친다 (part_at).
-#   (이름, 왼쪽 x, 오른쪽 x, 내구도 — None이면 파괴 불가)
+#
+# 구역 경계는 숫자로 적지 않는다. 가운데(핵) 구역의 반폭 = 몸통이 화면에 그려지는 반폭을 논리 x로
+#   바꾼 값 + CORE_ZONE_MARGIN이고, 팔 구역은 그 바깥부터 ZONE_OUTER_HALF까지다. 몸통 반폭은
+#   그리기 쪽(arena_scene)만 알므로 arena_scene이 불러올 때 set_core_body_half_width로 넣는다.
+#   예전 400~500(반폭 50)은 몸통(반폭 ≈ 96)보다 좁아 몸통 가장자리를 때리면 팔이 맞았다.
+# 부위 표는 (이름, 구역, 내구도 — None이면 파괴 불가). 구역 = "left" / "center" / "right"
 # 내구도 8: 기본 공격(1) 8회 또는 강공격(3) 3회. 그동안 게이지를 못 미는 대가로 적당한 길이
 # ---------------------------------------------------------------------------
+ZONE_CENTER = BOSS_HOME_X  # 구역 표의 기준 x (단독 전투의 보스 자리). 다른 자리의 보스는 part_at에서 옮겨 본다
+ZONE_OUTER_HALF = 150  # 팔 구역 바깥 끝 = 가운데 ± 150 (300~600 — 공격이 닿는 295~605 안쪽)
+CORE_ZONE_MARGIN = 6  # 몸통 끝에서 이만큼 더 핵 — 몸통 가장자리를 정확히 때려도 핵이 맞게
+# 조준 히스테리시스: 한번 노린 부위는 경계를 이만큼(논리 x) 넘어서야 다른 부위로 바뀐다.
+#   조준 표시와 실제 판정이 같은 값을 쓴다 (경계에서 표시가 깜빡이지 않게)
+AIM_HYSTERESIS = 15
+_core_zone_half = 50.0 + CORE_ZONE_MARGIN  # set_core_body_half_width 전의 기본값 (예전 구역)
+
+
+def set_core_body_half_width(body_half_logical):
+    """몸통 반폭(논리 x)으로 핵 구역 반폭을 정한다. 팔 구역이 최소 1은 남게 묶는다."""
+    global _core_zone_half
+    _core_zone_half = min(body_half_logical + CORE_ZONE_MARGIN, ZONE_OUTER_HALF - 1)
+
+
+def core_zone_half():
+    return _core_zone_half
+
+
+def zone_bounds(zone):
+    """구역 이름 → (왼쪽 x, 오른쪽 x) (가운데 450 기준)."""
+    half = _core_zone_half
+    return {
+        "left": (ZONE_CENTER - ZONE_OUTER_HALF, ZONE_CENTER - half),
+        "center": (ZONE_CENTER - half, ZONE_CENTER + half),
+        "right": (ZONE_CENTER + half, ZONE_CENTER + ZONE_OUTER_HALF),
+    }[zone]
+
+
+def zone_parts(table):
+    """부위 표(이름, 구역, 내구도) → (이름, 왼쪽 x, 오른쪽 x, 내구도). 지금 핵 반폭으로 계산한다."""
+    return tuple((name, *zone_bounds(zone), durability) for name, zone, durability in table)
+
+
 BOSS_PARTS = (
-    ("arm_l", 300, 400, 8),  # 화면 왼쪽 팔
-    ("core", 400, 500, None),  # 핵 — 게이지를 미는 곳
-    ("arm_r", 500, 600, 8),  # 화면 오른쪽 팔
+    ("arm_l", "left", 8),  # 화면 왼쪽 팔
+    ("core", "center", None),  # 핵 — 게이지를 미는 곳
+    ("arm_r", "right", 8),  # 화면 오른쪽 팔
 )
 # 팔에 맞았을 때 깎이는 내구도. 팔에 맞으면 게이지는 밀지 않는다
 PART_DAMAGE = {"basic": 1, "heavy": 3}
@@ -86,13 +125,17 @@ PATTERN_PART = {
 }
 
 
-def part_at(logical_x, parts=BOSS_PARTS, is_broken=lambda name: False):
+def part_at(logical_x, parts=None, is_broken=lambda name: False):
     """논리 x가 속한 부위 이름. 구역 밖 끝자락은 가장 가까운 구역으로.
+
+    parts: zone_parts로 계산한 (이름, 왼쪽, 오른쪽, 내구도) 목록. None이면 보스 1 표.
 
     같은 구역에 부위가 여럿이면(보스 2: 장갑 위에 핵) 앞에 적힌 것이 먼저 맞고,
     그것이 부서졌을 때만 다음 것이 드러난다. 한 구역에 부위가 하나뿐이면 부서졌어도
     그 부위다 (부서진 팔 구역은 핵이 되지 않는다).
     """
+    if parts is None:
+        parts = zone_parts(BOSS_PARTS)
     first_left, last_right = min(p[1] for p in parts), max(p[2] for p in parts)
     x = min(max(logical_x, first_left), last_right - 1e-6)
     candidates = [name for name, left, right, _ in parts if left <= x < right]
@@ -102,17 +145,31 @@ def part_at(logical_x, parts=BOSS_PARTS, is_broken=lambda name: False):
     return candidates[-1]
 
 
+def part_at_sticky(logical_x, current, parts=None, is_broken=lambda name: False, margin=AIM_HYSTERESIS):
+    """히스테리시스가 있는 part_at. 지금 노리는 부위(current)는 경계를 margin 넘어서야 바뀐다.
+
+    current가 더는 맞을 수 없는 부위면(보스 2 장갑이 깨져 그 자리가 핵이 됨) 바로 바뀐다 —
+    ±margin 어디에서도 current가 나오지 않기 때문이다.
+    """
+    raw = part_at(logical_x, parts, is_broken)
+    if current is None or raw == current:
+        return raw
+    if part_at(logical_x - margin, parts, is_broken) == current or part_at(logical_x + margin, parts, is_broken) == current:
+        return current
+    return raw
+
+
 # ---------------------------------------------------------------------------
 # 보스 2 — 핵이 장갑에 덮여 있어 순서가 강제된다 (보스 1은 핵을 바로 칠 수 있다).
-# 장갑이 멀쩡한 동안 400~500을 때리면 장갑이 맞고, 부서지면 그 자리가 핵이 된다.
+# 장갑이 멀쩡한 동안 가운데 구역을 때리면 장갑이 맞고, 부서지면 그 자리가 핵이 된다.
 #   내구도 20: 강공격 7회 / 기본 20회. 팔을 하나 부술 때마다 8씩 깎여(ARMOR_DAMAGE_PER_ARM)
 #   팔부터 부수면 장갑이 빨리 열린다 — 직접 두들기는 길과 팔을 도는 길 두 가지
 # ---------------------------------------------------------------------------
 BOSS2_PARTS = (
-    ("arm_l", 300, 400, 8),
-    ("armor", 400, 500, 20),  # 핵을 덮고 있다 — 같은 구역의 core보다 먼저 맞는다
-    ("arm_r", 500, 600, 8),
-    ("core", 400, 500, None),  # 장갑이 부서진 뒤에만 노출
+    ("arm_l", "left", 8),
+    ("armor", "center", 20),  # 핵을 덮고 있다 — 같은 구역의 core보다 먼저 맞는다
+    ("arm_r", "right", 8),
+    ("core", "center", None),  # 장갑이 부서진 뒤에만 노출
 )
 ARMOR_DAMAGE_PER_ARM = 8
 # 장갑이 부서지는 순간의 보상: 게이지를 이만큼 민다 (팔 파괴 10보다 큰 일회성 보상.
@@ -144,9 +201,9 @@ BOSS2_ARM_RAGE = (1.00, 0.85, 0.75)  # 부서진 팔 0 / 1 / 2개
 #   팔 내구도 10: 보스 1·2(8)보다 조금 단단하다 — 부숴도 되살아나므로 한 번 부수는 값이 너무 싸지 않게
 # ---------------------------------------------------------------------------
 BOSS3_PARTS = (
-    ("arm_l", 300, 400, 10),
-    ("core", 400, 500, None),
-    ("arm_r", 500, 600, 10),
+    ("arm_l", "left", 10),
+    ("core", "center", None),
+    ("arm_r", "right", 10),
 )
 # 보스 1·2의 패턴을 전부 쓴다 (새 패턴 없음). 1페이즈부터 유도탄이 나온다
 BOSS3_PHASE_PATTERNS = {
@@ -292,10 +349,10 @@ class BossController:
     def __init__(self, boss_id=1, home_x=BOSS_HOME_X):
         self.boss_id = boss_id
         # 보스가 결박된 자리(논리 x). 단독 전투는 가운데 450, 재봉인 구간은 보스 1 250 / 보스 2 650.
-        #   부위 구역(BOSS_PARTS의 300~600)과 돌진 조준이 모두 이 자리를 기준으로 옮겨 간다
+        #   부위 구역(가운데 ± 150)과 돌진 조준이 모두 이 자리를 기준으로 옮겨 간다
         self.home_x = home_x
         definition = BOSS_DEFS[boss_id]
-        self.parts = definition["parts"]
+        self.part_table = definition["parts"]
         self.phase_patterns = definition["phase_patterns"]
         self.arm_rage = definition["arm_rage"]
         # 페이즈별 추가 예고 배율 (보스 3 2페이즈 0.85). 없으면 1
@@ -362,10 +419,25 @@ class BossController:
             return not self.part_broken(part)
         return True
 
-    def part_at(self, logical_x):
-        """이 보스에서 논리 x에 맞을 부위 (보스 2는 장갑이 부서지기 전까지 가운데가 장갑)."""
+    @property
+    def parts(self):
+        """(이름, 왼쪽 x, 오른쪽 x, 내구도) — 핵 반폭(몸통 폭)으로 그때그때 계산한다 (가운데 450 기준)."""
+        return zone_parts(self.part_table)
+
+    def part_at(self, logical_x, current=None):
+        """이 보스에서 논리 x에 맞을 부위 (보스 2는 장갑이 부서지기 전까지 가운데가 장갑).
+
+        current: 지금 노리고 있는 부위 — 주면 경계에 히스테리시스(AIM_HYSTERESIS)가 걸린다.
+        """
         # 부위 구역은 가운데(450) 기준으로 적혀 있다 — 보스 자리만큼 옮겨서 본다
-        return part_at(logical_x - (self.home_x - BOSS_HOME_X), self.parts, self.part_broken)
+        x = logical_x - (self.home_x - BOSS_HOME_X)
+        return part_at_sticky(x, current, self.parts, self.part_broken)
+
+    def zone_edges(self):
+        """구역 경계 x 네 개 (이 보스 자리 기준) — 디버그 표시용."""
+        shift = self.home_x - BOSS_HOME_X
+        half = core_zone_half()
+        return tuple(ZONE_CENTER + shift + d for d in (-ZONE_OUTER_HALF, -half, half, ZONE_OUTER_HALF))
 
     def has_armor(self):
         return "armor" in self.part_durability

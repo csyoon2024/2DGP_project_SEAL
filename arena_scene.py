@@ -9,6 +9,7 @@ import sdl2
 from seal_gauge import SealGauge
 import sfx
 import player_sprite
+import boss as boss_module
 import boss_sprite
 from pico2d import (
     draw_circle as pico_draw_circle,
@@ -472,6 +473,20 @@ def boss_depth_at(forward_progress, awakened=False):
     return home + (BOSS_CHARGE_DEPTH - home) * forward_progress
 
 
+# 도형 보스 몸통 반폭 (보스 배율 단위). 그리기와 핵 판정 구역(boss.set_core_body_half_width)이
+#   같은 값을 쓴다 — 몸통이 그려진 곳은 어디를 때려도 핵이 맞는다
+BOSS_BODY_HALF_WIDTH = 42
+
+
+def body_half_width_logical():
+    """몸통 반폭을 논리 x로: 평시(각성·돌진 없음) 보스 배율로 그린 화면 반폭 ÷ 보스 깊이의 논리 1px.
+
+    둘 다 카메라 줌(view_zoom)을 곱하므로 줌과 상관없이 같은 값이다.
+    """
+    body_half_width_px = BOSS_BODY_HALF_WIDTH * boss_desired_scale(False, 0.0) * view_zoom
+    return body_half_width_px / logical_pixels(BOSS_DEPTH)
+
+
 def boss_desired_scale(awakened, forward_progress):
     """천장 제한 전 보스 배율.
 
@@ -499,6 +514,8 @@ def boss_anchor(position_x, forward_progress, awakened=False):
 
 # 평시 보스 매몰선의 화면 y (≈183)
 BOSS_HOME_BURIAL_Y = project_unzoomed(0, BOSS_DEPTH, PEDESTAL_TOP_ELEVATION)[1]
+# 핵 판정 구역 = 몸통 실제 폭 (+ 여유는 boss.CORE_ZONE_MARGIN). 하드코딩하지 않고 그리기 수치에서 유도한다
+boss_module.set_core_body_half_width(body_half_width_logical())
 
 
 def set_draw_color(name, alpha=255, saturation=1.0, blue_tint=0.0):
@@ -1184,7 +1201,7 @@ def draw_boss_placeholder(
     scale = min(desired_scale, max_visible_scale)
     foot_y = burial_y - body_offset * scale
     set_clip_above(burial_y)
-    body_half_width = 42 * scale
+    body_half_width = BOSS_BODY_HALF_WIDTH * scale
     body_bottom = foot_y + 34 * scale
     body_top = foot_y + 142 * scale
     # 유도탄 예고: 머리를 최대 12 들어 올린다 (뿔 끝은 천장에서 잘린다)
