@@ -30,6 +30,8 @@ def format_time(seconds):
 
 
 class InterludeScene:
+    pausable = True  # Esc로 일시정지 화면 (타이틀로·종료)
+
     def __init__(self, scene_manager, run_state, record):
         self.scene_manager = scene_manager
         self.run_state = run_state

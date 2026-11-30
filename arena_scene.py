@@ -1519,6 +1519,9 @@ def draw_player_placeholder(screen_x, foot_y, scale):
 
 
 class ArenaScene:
+    # Esc로 일시정지 화면을 연다 (SceneManager가 본다). 최종 보스전·봉인 의식도 물려받는다
+    pausable = True
+
     def __init__(self, scene_manager=None, run_state=None, boss_id=1):
         # 씬 전환용. 없으면(테스트 스크립트 등) 처치 연출 뒤 quit_requested만 세운다
         self.scene_manager = scene_manager

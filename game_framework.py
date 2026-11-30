@@ -67,12 +67,8 @@ class GameFramework:
                 for event in pico2d.get_events():
                     if event.type == pico2d.SDL_QUIT:
                         self.running = False
-                    elif (
-                        event.type == pico2d.SDL_KEYDOWN
-                        and event.key == pico2d.SDLK_ESCAPE
-                    ):
-                        self.running = False
                     else:
+                        # Esc도 씬 매니저로 — 전투 중엔 일시정지 화면, 타이틀에선 종료
                         self.scene_manager.handle_event(event)
 
                 while accumulator >= FIXED_DELTA:
@@ -83,6 +79,9 @@ class GameFramework:
 
                 # 씬 매니저 없이 단독 실행된 씬이 종료를 요청하면 게임을 닫는다
                 if getattr(self.scene_manager.current_scene, "quit_requested", False):
+                    self.running = False
+                # 일시정지 화면·타이틀의 "게임 종료"
+                if getattr(self.scene_manager, "quit_requested", False):
                     self.running = False
 
                 pico2d.clear_canvas()
