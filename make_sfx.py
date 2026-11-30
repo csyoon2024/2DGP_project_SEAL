@@ -1,4 +1,4 @@
-"""효과음 생성기 — 표준 라이브러리(wave, struct, math, random)만으로 assets/sfx/*.wav 10개를 만든다.
+"""효과음 생성기 — 표준 라이브러리(wave, struct, math, random)만으로 assets/sfx/*.wav 11개를 만든다.
 
     .venv/Scripts/python.exe make_sfx.py
 
@@ -268,6 +268,34 @@ def seal_complete():
     return mix(n, *layers)
 
 
+def chain_wind():
+    """1.35초: 사슬이 감기는 소리 — 최종 보스가 양옆의 둘을 끌어당겨 흡수하는 동안.
+
+    점점 빨라지는 금속 짤랑임(간격 0.12초 → 0.025초) 위에 낮게 차오르는 울림과 쇳소리 노이즈가
+    커진다. 끝(둘이 닿는 순간)에 가장 크다 — 거기서 부위 파괴음이 이어받는다.
+    """
+    length = 1.35
+    n = sample_count(length)
+    clinks = []
+    t = 0.02
+    while t < length - 0.03:
+        progress = t / length
+        m = sample_count(0.035)
+        freq = rng.uniform(2200, 4200)
+        # 비화성 두 배음 — 사슬 고리끼리 부딪는 쨍그랑
+        ring = [a + 0.6 * b for a, b in zip(tone(m, freq), tone(m, freq * 1.47))]
+        clink = mul(ring, exp_decay(m, 0.014))
+        clinks.append((clink, 0.25 + 0.55 * progress, t))
+        t += 0.12 - 0.095 * progress ** 0.8  # 끌려올수록 촘촘해진다
+    metal = mix(n, *clinks)
+    rumble = sweep(n, 38, 110)
+    grind = lowpass(highpass(white_noise(n), 900), 2600)
+    swell = [(i / n) ** 1.6 for i in range(n)]  # 끝으로 갈수록 커진다
+    rattle = [0.5 + 0.5 * math.sin(2 * math.pi * (6 + 18 * i / n) * i / SAMPLE_RATE) for i in range(n)]
+    body = mul(mix(n, (rumble, 0.8, 0.0), (grind, 0.35, 0.0)), swell, rattle)
+    return soft_clip(mix(n, (metal, 1.0, 0.0), (body, 1.0, 0.0)), 1.6)
+
+
 SOUNDS = {
     "attack_swing.wav": attack_swing,
     "attack_hit.wav": attack_hit,
@@ -279,6 +307,8 @@ SOUNDS = {
     "impact.wav": impact,
     "part_break.wav": part_break,
     "seal_complete.wav": seal_complete,
+    # 새 소리는 맨 뒤에 둔다 — 노이즈 씨앗을 앞 소리부터 순서대로 쓰므로, 뒤에 붙이면 기존 파일이 그대로다
+    "chain_wind.wav": chain_wind,
 }
 
 

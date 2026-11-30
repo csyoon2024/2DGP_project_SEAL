@@ -28,6 +28,7 @@ SFX_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "sf
 VOLUMES = {
     "part_break": 128,     # 하이라이트 — 가장 크게
     "seal_complete": 128,  # 페이즈 클리어·봉인 — 가장 크게 (가끔만 난다)
+    "chain_wind": 116,     # 최종 보스 흡수 — 사슬이 감긴다. 전투에서 한 번뿐인 큰 연출
     "heavy_hit": 84,       # 강공격 손맛: 기본 적중보다 한 단계 위
     "player_hurt": 76,     # 맞았다는 걸 놓치면 안 된다
     "impact": 64,          # 보스 착탄: 화면 흔들림이 같이 오므로 소리는 받쳐 주는 정도
@@ -44,7 +45,7 @@ COVERS = {
     "seal_complete": {"attack_hit", "heavy_hit", "impact", "telegraph", "part_break"},
 }
 # 하이라이트 소리가 울리는 시간(초, wav 길이) — 이 동안 새로 나는 다른 소리를 덕킹한다
-HIGHLIGHT_SECONDS = {"part_break": 0.50, "seal_complete": 0.80}
+HIGHLIGHT_SECONDS = {"part_break": 0.50, "seal_complete": 0.80, "chain_wind": 1.35}
 # 하이라이트가 울리는 동안 다른 소리의 배율 — 파괴음 꼬리 위에 피격·착탄이 얹혀도 파괴음이 앞에 선다
 DUCK_GAIN = 0.45
 # 한 프레임 두 번째 이후 소리의 배율 — 가장 큰 소리 하나가 앞에 서고 나머지는 받쳐 준다
