@@ -33,8 +33,10 @@ python main.py
 
 ### Sound
 
-효과음 10개는 `assets/sfx/`에 들어 있고, `make_sfx.py`가 표준 라이브러리만으로 만든다
+전투 효과음 14개(wav)는 `assets/sfx/`에 들어 있고, `make_sfx.py`가 표준 라이브러리만으로 만든다
 (22050Hz·16비트·모노, 씨앗 고정이라 다시 돌려도 같은 파일). 소리를 고쳤으면 다시 만든다.
+메뉴 소리와 징글(ogg 8개)은 Kenney 에셋(CC0, `assets/KENNEY_LICENSE.txt`)에서 골라 같은 폴더에 넣었다:
+메뉴 이동·결정·일시정지, 게임 시작, 봉인 의식 결과(2겹 이상 / 0~1겹), 쓰러짐, 엔딩.
 
 ```powershell
 python make_sfx.py
@@ -52,10 +54,24 @@ Press `F1` to toggle the debug panel, `F2` to show collision boxes, `F3` to
 toggle invulnerability, `F4` to reset the player, and `H` with the panel open to
 test a hit. `F5` requests a phase jump, `[`/`]` adjust the debug gauge, `F6`
 cycles a forced pattern, and `F7` toggles a fixed random seed. Press `Esc` to
-close the game. Boss 1 has two phases with slam, charge, shockwave, missile, and
+pause (in fights, the seal rite, and the skill screen): continue, controls,
+sound effects on/off, back to title, or quit (the last two ask to confirm).
+Boss 1 has two phases with slam, charge, shockwave, missile, and
 double-slam patterns. Push the shared gauge to the left to clear each phase.
 
-The game opens on a title screen; press any key to start. After a boss is
+The game opens on a title screen with a menu (start, controls, quit; `Esc`
+quits). Menus and panels use the Kenney Fantasy UI Borders frames
+(`assets/ui/`, drawn by `ui_frame.py`; menus and the pause screen are in
+`ui_menu.py`).
+
+The room grows darker and redder with each boss (`ROOM_MOOD` in
+`arena_scene.py`): boss 1 keeps the original blue-grey, boss 2 is tinged red,
+and the final boss fight is a deep crimson. When boss 2's shield breaks it
+awakens: it raises its fists and roars while red rays and shockwaves burst from
+its core and the screen pulses blood red (2 s, while it does not attack), and
+its exposed core keeps pulsing afterwards.
+
+After a boss is
 defeated you seal it in a chain rite (`seal_rite_scene.py`, it replaced the old
 chase): the boss kneels in the middle, keeping the parts you broke, and a marker
 sweeps back and forth along a bar under it. Press `Space` (or an attack button)
