@@ -2276,6 +2276,7 @@ class ArenaScene:
             self.debug_pattern_rng,
             forced_pattern,
         )
+        self.cue_boss_telegraph(self.boss)
         self.handle_boss_attacks(boss_attacks)
 
         # 사망은 체력 0일 때만. 게이지가 보스 쪽 끝에 닿아도 각성 상태로 계속 싸운다
@@ -2295,9 +2296,20 @@ class ArenaScene:
             else:
                 self.boss_defeated = True
 
+    @staticmethod
+    def cue_boss_telegraph(boss):
+        """보스가 이번 update에서 막 예고를 시작했으면 경고음 (패턴당 한 번 — 점멸과는 무관).
+
+        _begin_pattern이 state를 telegraph로 바꾸고 telegraph_elapsed를 0으로 둔 채 돌아오므로,
+        update 직후 이 둘이 맞으면 바로 그 프레임이 예고 첫 프레임이다 (다음 프레임부터는 0보다 크다).
+        """
+        if boss.state == "telegraph" and boss.telegraph_elapsed == 0.0:
+            sfx.play("telegraph")
+
     def handle_boss_attacks(self, boss_attacks):
         """지금 보스(self.boss)의 이번 프레임 타격들: 흔들림·착탄 번쩍임·판정."""
         for boss_attack in boss_attacks:
+            sfx.play("impact")  # 한 프레임에 여러 타격이 와도 sfx가 한 번만 낸다
             shake_strength, shake_duration = PATTERNS[boss_attack.pattern]["shake"]
             if boss_attack.pattern == "slam_double":
                 shake_strength = 6 if boss_attack.hit_index == 0 else 8

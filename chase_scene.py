@@ -32,6 +32,7 @@ from arena_scene import (
     logical_to_world_x,
 )
 from boss import PATTERNS, BossAttack, telegraph_duration
+import sfx
 from ui_text import draw_text
 
 # 구간 길이(초). 끝까지 버티면 성공
@@ -211,8 +212,10 @@ class ChaseScene(ArenaScene):
                 "landed": False,
             }
         )
+        sfx.play("telegraph")  # 위협 하나가 생길 때 한 번 (예고 시작)
 
     def land_threat(self, threat):
+        sfx.play("impact")
         shake_strength, shake_duration = PATTERNS[threat["pattern"]]["shake"]
         self.trigger_screen_shake(shake_strength, shake_duration)
         self.trigger_impact_flash(*lane_point(threat["lane"], threat["x"]))

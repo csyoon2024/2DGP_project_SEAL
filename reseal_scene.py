@@ -174,6 +174,7 @@ class ReSealScene(ArenaScene):
                     self.debug_pattern_rng,
                     forced_pattern,
                 )
+                self.cue_boss_telegraph(boss)
                 self.handle_boss_attacks(attacks)
                 if attacking and boss.state == "rest":
                     # 패턴이 끝났다 (후경직까지, 또는 팔이 부서져 취소) — 다음 차례까지 0.9초
