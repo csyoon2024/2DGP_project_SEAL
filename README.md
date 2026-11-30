@@ -61,7 +61,7 @@ nothing, and boss patterns flow in from behind (losing all health restarts only
 the chase). Then a results screen shows the fight time, hits taken, and remaining
 health, then offers three skills: pick one with the left/right arrows (or the
 mouse) and press `Enter` to start the next fight. Owned skills are listed under
-the health pips and apply to every later fight (including the re-seal fight and
+the health pips and apply to every later fight (including all three phases of
 the final boss):
 
 | Skill | Effect |
@@ -76,18 +76,23 @@ the final boss):
 There are three bosses in order. Boss 1 lets you choose between breaking an arm
 and hitting the core. Boss 2 hides its core behind armor that must be broken
 first (arm breaks also chip the armor). Boss 3, the final boss, regrows broken
-arms after 15 seconds (9 in phase 2), pulsing red for the last 3 seconds, so
-breaking an arm buys a window to hit the core. Defeating boss 3 shows the
+arms after 15 seconds (9 in its last phase), pulsing red for the last 3 seconds,
+so breaking an arm buys a window to hit the core. Defeating boss 3 shows the
 ending.
 
-Before boss 3 there is a short two-on-one re-seal fight: bosses 1 and 2 stand
-side by side, keeping the arms you broke in their own fights (boss 2's armor
-stays broken). They take turns, so only one attack is ever telegraphed at a
-time, with a 0.9-second gap and never the same boss three times in a row. Your
+The final boss fight has three phases (`final_boss_scene.py`). In phase 1 the
+final boss stands dormant in the middle (only its core glows) while bosses 1 and
+2 stand on either side, keeping the arms you broke in their own fights (boss 2's
+armor stays broken). They take turns, so only one attack is ever telegraphed at
+a time, with a 0.9-second gap and never the same boss three times in a row. Your
 attacks and the aim marker apply to the boss nearer to you. Both push one shared
-gauge, which starts at 30 instead of 50. Pushing it to your end re-seals them,
-and the boss 3 fight starts in place without a fade to black.
+gauge, which starts at 30 instead of 50. Pushing it to your end triggers the
+absorption: for 2 seconds you cannot act while the final boss chains both bosses,
+drags them in, and swallows them in a white flash, growing 1.3x. Phases 2 and 3
+are the solo final boss fight (its own phases 1 and 2). The old two-on-one scene
+(`reseal_scene.py`) is kept but no longer used.
 
 Debug: `F8`/`F9` break the left/right arm, `F10` cycles bosses 1 → 2 → 3,
-`F11` skips the current fight or chase, `F12` jumps to the re-seal fight, and
+`F11` skips the current fight or chase (in final phase 1 it starts the
+absorption), `F12` jumps to the final boss fight, and
 `K` turns all skills on or off (the `F1` panel shows the resulting values).
