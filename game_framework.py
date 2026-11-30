@@ -2,6 +2,7 @@ import time
 
 import pico2d
 
+import music
 import sfx
 
 
@@ -36,6 +37,7 @@ class GameFramework:
         self._configure_fullscreen()
         # 효과음은 오디오가 열린 뒤(open_canvas 안에서 Mix_OpenAudio)에만 읽을 수 있다
         sfx.load_all()
+        music.start()  # 어두운 앰비언스를 게임 내내 반복
 
     def _configure_fullscreen(self):
         set_fullscreen = getattr(pico2d, "SDL_SetWindowFullscreen", None)

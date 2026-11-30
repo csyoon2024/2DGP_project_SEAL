@@ -7,6 +7,7 @@ PauseMenu: 전투·봉인 의식·보스 사이 화면에서 Esc로 연다 (Scen
 import pico2d
 
 import arena_scene as arena
+import music
 import sfx
 import ui_frame
 from arena_scene import HEIGHT, WIDTH
@@ -143,6 +144,7 @@ class PauseMenu:
                 ("계속하기", "resume"),
                 ("조작법", "controls"),
                 (lambda: "효과음 끄기" if not sfx.is_muted() else "효과음 켜기", "mute"),
+                (lambda: "배경음 끄기" if not music.is_muted() else "배경음 켜기", "music"),
                 ("타이틀로", "title"),
                 ("게임 종료", "quit"),
             ),
@@ -171,6 +173,8 @@ class PauseMenu:
         result = self.menu.handle_event(event)
         if result == "controls":
             self.page = "controls"
+        elif result == "music":
+            music.set_muted(not music.is_muted())
         elif result == "mute":
             sfx.set_muted(not sfx.is_muted())
             if not sfx.is_muted():
