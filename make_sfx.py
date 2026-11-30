@@ -1,4 +1,4 @@
-"""효과음 생성기 — 표준 라이브러리(wave, struct, math, random)만으로 assets/sfx/*.wav 13개를 만든다.
+"""효과음 생성기 — 표준 라이브러리(wave, struct, math, random)만으로 assets/sfx/*.wav 14개를 만든다.
 
     .venv/Scripts/python.exe make_sfx.py
 
@@ -331,6 +331,25 @@ def chain_loosen():
     return soft_clip(mix(n, *layers), 1.8)
 
 
+def awaken_roar():
+    """1.4초: 거상의 각성 포효 — 보스 2 방패가 깨진 직후. 낮게 그르렁대며 차올랐다가 꺼진다.
+
+    ① 아래로 처지는 톱니파 두 겹(조금 어긋난 음정이라 짐승 목소리처럼 탁하다)에 빠른 떨림
+    ② 목을 긁는 거친 노이즈 ③ 처음의 쇳덩이 울림 — 방패가 깨진 금속 몸이 같이 운다.
+    """
+    length = 1.40
+    n = sample_count(length)
+    growl_a = lowpass(sweep(n, 92, 58, "saw"), 900, 500)
+    growl_b = lowpass(sweep(n, 97, 61, "saw"), 900, 500)
+    flutter = [0.65 + 0.35 * math.sin(2 * math.pi * (19 + 6 * i / n) * i / SAMPLE_RATE) for i in range(n)]
+    swell = envelope(n, 0.25, 1.6, hold=0.35)  # 차오르고(0.25초) 버티다(0.35초) 꺼진다
+    growl = mul(mix(n, (growl_a, 1.0, 0.0), (growl_b, 0.8, 0.0)), flutter, swell)
+    rasp = mul(lowpass(highpass(white_noise(n), 400), 1800), swell)
+    m = sample_count(0.6)
+    clang = mul([a + 0.6 * b for a, b in zip(tone(m, 410), tone(m, 643))], exp_decay(m, 0.30))
+    return soft_clip(mix(n, (growl, 1.0, 0.0), (rasp, 0.35, 0.0), (clang, 0.45, 0.0)), 2.0)
+
+
 SOUNDS = {
     "attack_swing.wav": attack_swing,
     "attack_hit.wav": attack_hit,
@@ -346,6 +365,7 @@ SOUNDS = {
     "chain_wind.wav": chain_wind,
     "chain_tighten.wav": chain_tighten,
     "chain_loosen.wav": chain_loosen,
+    "awaken_roar.wav": awaken_roar,
 }
 
 

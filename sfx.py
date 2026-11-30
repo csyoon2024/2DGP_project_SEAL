@@ -31,6 +31,7 @@ VOLUMES = {
     "chain_wind": 116,     # 최종 보스 흡수 — 사슬이 감긴다. 전투에서 한 번뿐인 큰 연출
     "chain_tighten": 96,   # 봉인 의식 성공 — 조여지는 손맛 (다른 소리가 거의 없는 구간)
     "chain_loosen": 100,   # 봉인 의식 실패 — 성공보다 둔하고 조금 크게, 놓친 게 분명하게
+    "awaken_roar": 120,    # 보스 2 각성 포효 — 부위 파괴음 바로 뒤에 혼자 선다 (전투에서 한 번뿐)
     "heavy_hit": 84,       # 강공격 손맛: 기본 적중보다 한 단계 위
     "player_hurt": 76,     # 맞았다는 걸 놓치면 안 된다
     "impact": 64,          # 보스 착탄: 화면 흔들림이 같이 오므로 소리는 받쳐 주는 정도
@@ -47,7 +48,7 @@ COVERS = {
     "seal_complete": {"attack_hit", "heavy_hit", "impact", "telegraph", "part_break"},
 }
 # 하이라이트 소리가 울리는 시간(초, wav 길이) — 이 동안 새로 나는 다른 소리를 덕킹한다
-HIGHLIGHT_SECONDS = {"part_break": 0.50, "seal_complete": 0.80, "chain_wind": 1.35}
+HIGHLIGHT_SECONDS = {"part_break": 0.50, "seal_complete": 0.80, "chain_wind": 1.35, "awaken_roar": 1.40}
 # 하이라이트가 울리는 동안 다른 소리의 배율 — 파괴음 꼬리 위에 피격·착탄이 얹혀도 파괴음이 앞에 선다
 DUCK_GAIN = 0.45
 # 한 프레임 두 번째 이후 소리의 배율 — 가장 큰 소리 하나가 앞에 서고 나머지는 받쳐 준다
