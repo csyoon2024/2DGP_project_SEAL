@@ -25,6 +25,7 @@ from boss import (
     PHASE_MODIFIERS,
     PHASE_PATTERNS,
     PATTERNS,
+    PATTERN_PART,
     BossAttack,
     BossController,
     part_at,
@@ -172,6 +173,38 @@ CHAIN_HIGHLIGHT_RGB = (150, 160, 182)
 BROKEN_ARM_RGB = (40, 43, 54)  # 부서진 팔 색 — 검은 몸(#0A0C10)보다 밝고 벽보다 어둡다
 CHAIN_SHARD_LIFE = 1.0  # 끊긴 사슬 조각이 흩어져 사라지는 시간 (초)
 CHAIN_SHARD_GRAVITY = 900  # 조각 낙하 가속 (화면 px/초²)
+CHAIN_SHARD_COUNT = (8, 12)  # 팔 파괴 때 튀는 사슬 고리 수 (최소, 최대) — 하나하나 눈에 보일 만큼만
+CHAIN_SHARD_SPEED = (220, 520)  # 사방으로 튀는 초속 (화면 px/초) — 1초 안에 화면 밖까지 날아간다
+CHAIN_SHARD_UPWARD = 220  # 위쪽 치우침 (px/초) — 바로 떨어지지 않고 한 번 솟았다 떨어진다
+CHAIN_SHARD_SIZE = (9.0, 14.0)  # 고리 조각 크기 (화면 px, 줌 배율 곱함) — 예전 3.5~5.5의 2.5배
+# 파괴 순간 화면 전체 흰 플래시 (알파 0.5 = 128, 0.08초 동안 줄어든다)
+BREAK_SCREEN_FLASH_ALPHA = 128
+BREAK_SCREEN_FLASH_TIME = 0.08
+# 부서진 팔: 붉게 한 번 번쩍인 뒤 회색으로 가라앉는다. 히트스톱(0.2초)이 끝난 뒤에도 남게 0.5초
+BREAK_RED_FLASH_TIME = 0.5
+BREAK_RED_RGB = (255, 46, 40)
+# "○○ 봉인" 글자 — 패턴이 사라진 건 내부 상태라 화면에 글로 띄운다
+SEAL_BANNER_TIME = 1.0  # 떠 있는 시간
+SEAL_BANNER_FADE_OUT = 0.30
+SEAL_BANNER_STAMP_TIME = 0.15  # 위아래 붉은 선이 가운데에서 양옆으로 그어지는 시간
+SEAL_BANNER_Y = HEIGHT / 2 + 40  # 화면 가운데보다 조금 위 (보스 가슴 높이, 플레이어를 가리지 않게)
+SEAL_BANNER_SIZE = 56  # 본문 글자 크기 (영상에서 읽히게 크게)
+SEAL_BANNER_SUB_SIZE = 24  # 둘째 줄 (양팔 패턴처럼 함께 사라진 것)
+SEAL_BANNER_RGB = (255, 240, 225)
+SEAL_BANNER_SUB_RGB = (230, 200, 190)
+SEAL_BANNER_ACCENT_RGB = (224, 28, 44)  # 봉인 붉은색 (엔딩 화면 강조색과 같다)
+SEAL_BANNER_HALF_WIDTH = 360  # 위아래 선 반폭
+SEAL_BANNER_SUB_GAP = 46  # 본문 중심 → 첫 둘째 줄 중심 (본문 56px 아래로 띄운다)
+SEAL_BANNER_SUB_LINE = 28  # 둘째 줄 이후 줄 간격
+# 패턴 이름 (화면 표시용). PATTERN_PART 순서대로 나열한다
+PATTERN_DISPLAY_NAMES = {
+    "slam": "내리찍기",
+    "backhand": "후려치기",
+    "shockwave": "충격파",
+    "slam_double": "연속 내리찍기",
+    "charge": "돌진",
+    "homing": "유도탄",
+}
 # 조준 표시 — 지금 공격하면 맞을 부위. 플레이어 강조색으로 윤곽과 발광
 AIM_RGB = (74, 158, 255)
 PART_BAR_CELL = (7, 5, 2)  # 팔 내구도 칸 (폭, 높이, 간격 — 화면 px, 줌 배율 곱함)
@@ -1507,6 +1540,10 @@ class ArenaScene:
         self.chain_shards = []
         # 맞은 부위 연출 타이머 (부위 이름 → {"hit": 초, "recoil": 초, "dir": ±1}). 보스마다 따로
         self.part_fx = {}
+        # 파괴 연출: 흰 화면 플래시 남은 시간, "○○ 봉인" 글자 (줄 목록, 남은 시간)
+        self.break_flash_timer = 0.0
+        self.seal_banner_lines = []
+        self.seal_banner_timer = 0.0
         # 히트스톱 남은 시간 — 0보다 크면 update가 게임 로직을 건너뛴다 (연출 타이머만 돈다)
         self.hitstop_timer = 0.0
         # 보스 3 재생 연출 남은 시간 (팔 이름 → 초)
@@ -1932,13 +1969,57 @@ class ArenaScene:
             "dir": self.facing_direction,
         }
 
+    def part_break_glow(self, part):
+        """부서진 순간의 붉은 번쩍임 세기 1 → 0 (없으면 0)."""
+        fx = self.part_fx.get(part)
+        if fx is None or fx.get("break", 0.0) <= 0:
+            return 0.0
+        return fx["break"] / BREAK_RED_FLASH_TIME
+
+    def sealed_pattern_lines(self, part):
+        """이 팔이 부서져 사라진 패턴을 글로. [본문, (둘째 줄)].
+
+        본문: 그 팔만 쓰던 패턴 ("내리찍기 봉인"). 둘째 줄: 양팔을 다 쓰던 패턴 중 이번에 함께
+        사라진 것 (다른 팔이 이미 부서졌으면 진작 사라졌으므로 뺀다). 이 보스가 안 쓰는 패턴도 뺀다.
+        """
+        used = {
+            name
+            for weights in self.boss.phase_patterns.values()
+            for name, weight in weights.items()
+            if weight > 0
+        }
+        other = "arm_r" if part == "arm_l" else "arm_l"
+        own = [PATTERN_DISPLAY_NAMES[p] for p, owner in PATTERN_PART.items() if owner == part and p in used]
+        shared = [
+            PATTERN_DISPLAY_NAMES[p]
+            for p, owner in PATTERN_PART.items()
+            if owner == "both_arms" and p in used and not self.boss.part_broken(other)
+        ]
+        if not own:
+            return [" · ".join(shared) + " 봉인"] if shared else []
+        lines = [" · ".join(own) + " 봉인"]
+        if shared:
+            lines.append(" · ".join(shared) + "도 봉인")
+        return lines
+
+    def show_seal_banner(self, lines):
+        if not lines:
+            return
+        if self.seal_banner_timer >= SEAL_BANNER_TIME - 1e-9:
+            # 같은 타격에 둘이 깨졌다 (보스 2: 팔 + 장갑) — 앞 글 아래에 덧붙인다
+            #   장갑의 설명 줄("핵이 드러났다")은 빼서 줄이 너무 늘지 않게
+            lines = self.seal_banner_lines + [lines[0]]
+        self.seal_banner_lines = lines
+        self.seal_banner_timer = SEAL_BANNER_TIME
+
     @staticmethod
     def tick_part_fx(part_fx, fixed_delta):
         for part in list(part_fx):
             fx = part_fx[part]
-            fx["hit"] = max(0.0, fx["hit"] - fixed_delta)
-            fx["recoil"] = max(0.0, fx["recoil"] - fixed_delta)
-            if fx["hit"] <= 0 and fx["recoil"] <= 0:
+            for key in ("hit", "recoil", "break"):
+                if key in fx:
+                    fx[key] = max(0.0, fx[key] - fixed_delta)
+            if all(fx.get(key, 0.0) <= 0 for key in ("hit", "recoil", "break")):
                 del part_fx[part]
 
     def part_flashing(self, part):
@@ -1990,9 +2071,14 @@ class ArenaScene:
         # 장갑 파괴(보스 2의 1페이즈 끝)도 같은 소리 — 팔과 장갑이 한 타격에 같이 깨져도 한 번만 난다
         sfx.play("part_break")
         self.trigger_hitstop("part_break")
+        self.break_flash_timer = BREAK_SCREEN_FLASH_TIME
         if part == "armor":
+            self.show_seal_banner(["장갑 파괴", "핵이 드러났다"])
             self.on_armor_broken()
             return
+        self.part_fx.setdefault(part, {"hit": 0.0, "recoil": 0.0, "dir": self.facing_direction})
+        self.part_fx[part]["break"] = BREAK_RED_FLASH_TIME
+        self.show_seal_banner(self.sealed_pattern_lines(part))
         if not armor_stage:
             self.seal_gauge.push_toward_player(PART_BREAK_GAUGE_BONUS)
         self.trigger_screen_shake(*PART_BREAK_SHAKE)
@@ -2002,19 +2088,22 @@ class ArenaScene:
             return
         (x1, y1), (x2, y2) = chain
         self.trigger_impact_flash(x1, y1)
-        for index in range(16):
-            t = index / 15
+        count = self.fx_rng.randint(*CHAIN_SHARD_COUNT)
+        for index in range(count):
+            t = index / max(count - 1, 1)
+            # 사슬을 따라 고르게 놓고, 사방으로 튄다 (위로 조금 치우쳐 한 번 솟았다 중력으로 떨어진다)
+            angle = self.fx_rng.uniform(0, math.tau)
+            speed = self.fx_rng.uniform(*CHAIN_SHARD_SPEED)
             self.chain_shards.append(
                 {
                     "x": x1 + (x2 - x1) * t,
                     "y": y1 + (y2 - y1) * t,
-                    # 끊긴 자리(손목)에서 멀어지는 쪽 + 바깥으로 튄다
-                    "vx": side * self.fx_rng.uniform(60, 260),
-                    "vy": self.fx_rng.uniform(80, 360) * (1.0 - 0.6 * t),
+                    "vx": math.cos(angle) * speed,
+                    "vy": math.sin(angle) * speed + CHAIN_SHARD_UPWARD,
                     "angle": self.fx_rng.uniform(0, math.tau),
                     "spin": self.fx_rng.uniform(-16, 16),
-                    "life": CHAIN_SHARD_LIFE * self.fx_rng.uniform(0.7, 1.0),
-                    "size": self.fx_rng.uniform(3.5, 5.5),
+                    "life": CHAIN_SHARD_LIFE * self.fx_rng.uniform(0.85, 1.0),
+                    "size": self.fx_rng.uniform(*CHAIN_SHARD_SIZE),
                 }
             )
 
@@ -2216,6 +2305,8 @@ class ArenaScene:
 
     def update(self, fixed_delta):
         self.update_camera(fixed_delta)
+        self.break_flash_timer = max(0.0, self.break_flash_timer - fixed_delta)
+        self.seal_banner_timer = max(0.0, self.seal_banner_timer - fixed_delta)
         if self.hitstop_timer > 1e-9:  # 부동소수 오차로 한 프레임 더 멈추지 않게
             # 히트스톱: 게임 로직(플레이어·보스·게이지·시간)과 파편은 멈추고, 흔들림·번쩍임만 돈다
             self.hitstop_timer = max(0.0, self.hitstop_timer - fixed_delta)
@@ -2669,7 +2760,54 @@ class ArenaScene:
 
         DRAW_OFFSET_X = 0
         DRAW_OFFSET_Y = 0
+        self.draw_break_screen_flash()
+        self.draw_seal_banner()
         self.draw_game_end_fade()
+
+    def draw_break_screen_flash(self):
+        if self.break_flash_timer <= 0:
+            return
+        alpha = round(BREAK_SCREEN_FLASH_ALPHA * self.break_flash_timer / BREAK_SCREEN_FLASH_TIME)
+        set_draw_rgb(255, 255, 255, alpha)
+        draw_filled_rectangle(0, 0, WIDTH, HEIGHT)
+
+    def draw_seal_banner(self):
+        """"○○ 봉인" — 위아래 붉은 선이 그어지고 가운데에 크게. 1초 뒤 흐려진다."""
+        if self.seal_banner_timer <= 0 or not self.seal_banner_lines:
+            return
+        from ui_text import draw_text
+
+        elapsed = SEAL_BANNER_TIME - self.seal_banner_timer
+        # 글자는 파괴 순간 바로 다 보인다 (흰 플래시 위에서 읽혀야 한다). 끝에서만 흐려진다
+        fade = min(1.0, self.seal_banner_timer / SEAL_BANNER_FADE_OUT)
+        stamp = min(elapsed / SEAL_BANNER_STAMP_TIME, 1.0)
+        stamp = 1.0 - (1.0 - stamp) ** 3  # 빠르게 그어지다 끝에서 멈춘다
+        # 줄 수에 맞춰 띠 높이를 잡고, 글 덩어리 전체를 SEAL_BANNER_Y 둘레 가운데에 둔다
+        subs = len(self.seal_banner_lines) - 1
+        main_y = SEAL_BANNER_Y + subs * SEAL_BANNER_SUB_LINE / 2
+        last_y = main_y - SEAL_BANNER_SUB_GAP - (subs - 1) * SEAL_BANNER_SUB_LINE if subs else main_y
+        top, bottom = main_y + 36, (last_y - 18 if subs else main_y - 36)
+        center_y, half_height = (top + bottom) / 2, (top - bottom) / 2 + 6
+        # 뒤 어두운 띠 — 보스·흰 플래시 위에서도 글자가 읽히게
+        draw_soft_panel(
+            0, center_y - half_height, WIDTH, center_y + half_height, 26, (6, 4, 8), round(170 * fade)
+        )
+        reach = SEAL_BANNER_HALF_WIDTH * stamp
+        set_draw_rgb(*SEAL_BANNER_ACCENT_RGB, round(255 * fade))
+        for y in (center_y + half_height - 6, center_y - half_height + 6):
+            draw_filled_rectangle(WIDTH / 2 - reach, y - 1.5, WIDTH / 2 + reach, y + 1.5)
+
+        def tone(rgb):
+            return tuple(round(c * fade) for c in rgb)
+
+        # 붉은 그림자를 한 겹 깔고 본문
+        draw_text(WIDTH / 2 + 3, main_y - 3, self.seal_banner_lines[0], SEAL_BANNER_SIZE,
+                  tone(SEAL_BANNER_ACCENT_RGB), bold=True, align="center")
+        draw_text(WIDTH / 2, main_y, self.seal_banner_lines[0], SEAL_BANNER_SIZE,
+                  tone(SEAL_BANNER_RGB), bold=True, align="center")
+        for index, line in enumerate(self.seal_banner_lines[1:]):
+            draw_text(WIDTH / 2, main_y - SEAL_BANNER_SUB_GAP - index * SEAL_BANNER_SUB_LINE, line, SEAL_BANNER_SUB_SIZE,
+                      tone(SEAL_BANNER_SUB_RGB), align="center")
 
     def draw_game_end_fade(self):
         """2페이즈 클리어 후 화면 전체(UI 포함)를 검게 덮는다."""
@@ -3041,6 +3179,10 @@ class ArenaScene:
             arms[side] = points
             if name in broken:
                 layout.draw(name, color=BOSS_SPRITE_BROKEN_RGB, alpha=alpha)
+                glow = self.part_break_glow(name)
+                if glow > 0:
+                    # 부서진 순간 붉게 번쩍이고, 회색으로 가라앉는다
+                    layout.draw(name, "silhouette", BREAK_RED_RGB, round(240 * glow * glow))
                 remaining = self.boss.regen_remaining(name, self.boss_phase)
                 if remaining is not None and remaining <= REGEN_WARNING_SECONDS:
                     # 보스 3 재생 예고: 붉게 맥동, 재생이 가까울수록 빠르고 진하게
