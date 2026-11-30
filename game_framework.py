@@ -2,6 +2,8 @@ import time
 
 import pico2d
 
+import sfx
+
 
 CANVAS_WIDTH = 1280
 CANVAS_HEIGHT = 720
@@ -32,6 +34,8 @@ class GameFramework:
             )
 
         self._configure_fullscreen()
+        # 효과음은 오디오가 열린 뒤(open_canvas 안에서 Mix_OpenAudio)에만 읽을 수 있다
+        sfx.load_all()
 
     def _configure_fullscreen(self):
         set_fullscreen = getattr(pico2d, "SDL_SetWindowFullscreen", None)
