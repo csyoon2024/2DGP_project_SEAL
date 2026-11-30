@@ -1552,6 +1552,8 @@ class ArenaScene:
         #   재봉인 구간은 두 보스가 나란히 서도록 줄이고, 다시 봉인될 때 흐리게 지운다
         self.boss_draw_scale = 1.0
         self.boss_draw_alpha = 255
+        # 보스 전체를 하얗게 덮는 정도 (0~255, 그리기 전용) — 최종 보스 흡수 연출에서 쓴다
+        self.boss_draw_white = 0
         # 보스 등장 연출 남은 시간 (재봉인 → 최종 보스 이음새에서만 쓴다. 0이면 없음)
         self.boss_intro_timer = 0.0
         # 쇠사슬 메아리: 연속으로 맞힌 기본 공격 수, 발동 섬광 남은 시간과 위치(pico 좌표)
@@ -3166,6 +3168,8 @@ class ArenaScene:
         layout.draw("body", color=tints.get("body"), alpha=alpha, offset_x=body_dx)
         if self.part_flashing("core"):
             layout.draw("body", "silhouette", BOSS_SPRITE_FLASH_RGB, PART_HIT_FLASH_ALPHA, offset_x=body_dx)
+        if self.boss_draw_white > 0:
+            layout.draw("body", "silhouette", BOSS_SPRITE_FLASH_RGB, self.boss_draw_white, offset_x=body_dx)
         core = pico(layout.core())
         if eye_glow > 0:
             # 유도탄: 가슴의 붉은 핵이 밝아진다 (구체가 여기서 나간다)
@@ -3183,6 +3187,8 @@ class ArenaScene:
                 if glow > 0:
                     # 부서진 순간 붉게 번쩍이고, 회색으로 가라앉는다
                     layout.draw(name, "silhouette", BREAK_RED_RGB, round(240 * glow * glow))
+                if self.boss_draw_white > 0:
+                    layout.draw(name, "silhouette", BOSS_SPRITE_FLASH_RGB, self.boss_draw_white)
                 remaining = self.boss.regen_remaining(name, self.boss_phase)
                 if remaining is not None and remaining <= REGEN_WARNING_SECONDS:
                     # 보스 3 재생 예고: 붉게 맥동, 재생이 가까울수록 빠르고 진하게
@@ -3207,6 +3213,8 @@ class ArenaScene:
             layout.draw(name, color=tints.get(name), alpha=alpha, offset_x=arm_dx)
             if self.part_flashing(name):
                 layout.draw(name, "silhouette", BOSS_SPRITE_FLASH_RGB, PART_HIT_FLASH_ALPHA, offset_x=arm_dx)
+            if self.boss_draw_white > 0:
+                layout.draw(name, "silhouette", BOSS_SPRITE_FLASH_RGB, self.boss_draw_white, offset_x=arm_dx)
             if regen_left is not None:
                 layout.draw(name, "silhouette", BOSS_SPRITE_FLASH_RGB, round(220 * regen_left / REGEN_FX_TIME))
         return {
@@ -3615,6 +3623,10 @@ class ArenaScene:
             draw_text(WIDTH - 24, SKILL_LIST_TOP - index * SKILL_LIST_LINE, name,
                       SKILL_LIST_SIZE, SKILL_LIST_RGB, align="right")
 
+    def display_phase(self):
+        """화면에 보일 페이즈 번호. 최종 보스전은 합류 페이즈가 앞에 있어 하나씩 밀린다."""
+        return self.boss_phase
+
     def draw_boss_status(self):
         if not self.ensure_debug_font():
             return
@@ -3629,5 +3641,5 @@ class ArenaScene:
             regen = self.regen_status()
             if regen:
                 stage += f"  REGEN {regen}"
-            status = f"BOSS {self.boss_id} PHASE {self.boss_phase}{stage}  {state}  {pattern.upper()}"
+            status = f"BOSS {self.boss_id} PHASE {self.display_phase()}{stage}  {state}  {pattern.upper()}"
         self.debug_font.draw(24, HEIGHT - 40, status, (240, 230, 215))
