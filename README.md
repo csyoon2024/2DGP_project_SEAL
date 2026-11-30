@@ -104,6 +104,17 @@ the final boss):
 | 도약 (leap) | Lane switch 0.25 → 0.15 s, cooldown 0.6 → 0.4 s |
 | 결계 (ward) | Gauge loss on hit 0.15 → 0.10 (awakened 0.20 → 0.14) |
 
+Which part you hit depends on your logical x on the front platform, not on where
+the arm is drawn (arms swing far in some poses). The core zone is derived from
+the body's drawn half width (`BOSS_BODY_HALF_WIDTH` × boss scale ÷ logical px at
+the boss depth, about 96) plus a 6-unit margin, so it is 348–552; the arms take
+300–348 and 552–600. Once you aim at a part it stays aimed until you move 15
+units past the boundary (`boss.AIM_HYSTERESIS`), and the aim marker and the hit
+use the same value. The aimed part glows with a full outline whatever its pose
+(arm = orange, core/armor = sky blue), and a marker of the same color sits under
+your feet; out of range, neither is shown. The `F1` panel shows the aimed part,
+your x, and the zone edges.
+
 There are three bosses in order. Boss 1 lets you choose between breaking an arm
 and hitting the core. Boss 2 hides its core behind armor that must be broken
 first (arm breaks also chip the armor). Boss 3, the final boss, regrows broken
