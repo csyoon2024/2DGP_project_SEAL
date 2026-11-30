@@ -21,6 +21,7 @@ import boss_sprite
 from arena_scene import HEIGHT, WIDTH, ArenaScene
 from boss import BOSS_HOME_X
 import sfx
+import ui_frame
 from ui_text import draw_text
 
 # --- 라운드 ------------------------------------------------------------------
@@ -423,6 +424,7 @@ class SealRiteScene(ArenaScene):
 
     def draw_hud(self):
         draw_text(WIDTH / 2, HEIGHT - 60, "봉인 의식", 34, TEXT_RGB, bold=True, align="center")
+        ui_frame.draw_divider(WIDTH / 2, HEIGHT - 130, 200)
         draw_text(WIDTH / 2, HEIGHT - 96, "스페이스 — 표시 구간에서 사슬을 조여라", 16, TEXT_DIM_RGB, align="center")
         left = WIDTH / 2 - BAR_WIDTH / 2
         right = WIDTH / 2 + BAR_WIDTH / 2

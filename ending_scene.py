@@ -6,6 +6,7 @@ import sfx
 
 from arena_scene import HEIGHT, WIDTH
 from interlude_scene import format_time
+import ui_frame
 from scene_backdrop import draw_dim_arena
 from ui_text import draw_text
 
@@ -55,16 +56,19 @@ class EndingScene:
         total_hits = sum(record.hits_taken for record in records)
         skills = ", ".join(skill.name for skill in self.run_state.skills) if self.run_state else ""
 
+        alpha = round(255 * fade)
+        ui_frame.draw_panel(WIDTH / 2 - 420, HEIGHT / 2 - 170, WIDTH / 2 + 420, HEIGHT / 2 + 230, alpha=alpha)
         draw_text(WIDTH / 2, HEIGHT / 2 + 150, "마지막 봉인", 64, tone(TEXT), bold=True, align="center")
+        ui_frame.draw_divider(WIDTH / 2, HEIGHT / 2 - 50, 260, alpha=alpha)  # 이야기와 기록 사이
         draw_text(WIDTH / 2, HEIGHT / 2 + 85, "S E A L E D", 22, tone(ACCENT), bold=True, align="center")
         draw_text(WIDTH / 2, HEIGHT / 2 + 20, "이어 붙인 거상마저 다시 잠들었다.", 22, tone(TEXT), align="center")
         draw_text(WIDTH / 2, HEIGHT / 2 - 15, "세 개의 봉인이 모두 닫혔다.", 22, tone(TEXT), align="center")
         draw_text(
-            WIDTH / 2, HEIGHT / 2 - 85,
+            WIDTH / 2, HEIGHT / 2 - 100,
             f"봉인한 보스 {len(records)}   전투 시간 {format_time(total_time)}   피격 {total_hits}회",
             18, tone(TEXT_DIM), align="center",
         )
         if skills:
-            draw_text(WIDTH / 2, HEIGHT / 2 - 115, f"얻은 기술: {skills}", 16, tone(TEXT_DIM), align="center")
+            draw_text(WIDTH / 2, HEIGHT / 2 - 130, f"얻은 기술: {skills}", 16, tone(TEXT_DIM), align="center")
         if self.elapsed >= ENDING_INPUT_DELAY and self.elapsed % 1.0 < 0.7:
             draw_text(WIDTH / 2, 70, "아무 키나 누르면 처음으로", 18, TEXT_DIM, align="center")

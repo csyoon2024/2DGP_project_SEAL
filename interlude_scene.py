@@ -4,6 +4,7 @@ import pico2d
 
 import arena_scene as arena
 from arena_scene import HEIGHT, WIDTH
+import ui_frame
 from scene_backdrop import draw_dim_arena
 from ui_text import draw_text
 
@@ -131,30 +132,20 @@ class InterludeScene:
             arena.set_draw_rgb(*(HEALTH_ON if index < record.health_left else HEALTH_OFF))
             arena.draw_filled_circle(start + index * spacing, value_y, 10)
 
-        arena.set_draw_rgb(*TEXT_DIM, 80)
-        arena.draw_line(WIDTH / 2 - 420, 420, WIDTH / 2 + 420, 420)
+        ui_frame.draw_divider(WIDTH / 2, 420, 420, ui_frame.BORDER_RGB, 200)
         draw_text(WIDTH / 2, 385, "획득할 기술을 고르세요", 22, TEXT, align="center")
 
     def draw_cards(self):
         for index, skill in enumerate(self.choices):
             left, bottom, right, top = self.card_rect(index)
             chosen = index == self.selected
-            fill = (34, 30, 30, 240) if chosen else (18, 21, 31, 230)
-            arena.draw_polygon(
-                ((left, bottom), (right, bottom), (right, top), (left, top)),
-                (fill, fill, fill, fill),
-            )
-            if chosen:
-                arena.set_draw_rgb(*ACCENT)
-                arena.draw_rectangle(left, bottom, right, top)
-                arena.draw_rectangle(left + 1, bottom + 1, right - 1, top - 1)
-            else:
-                arena.set_draw_rgb(74, 84, 110)
-                arena.draw_rectangle(left, bottom, right, top)
+            # Kenney 테두리 카드 — 고른 카드는 주황 강조 테두리, 바탕도 조금 붉게
+            fill = (34, 26, 26, 244) if chosen else ui_frame.PANEL_FILL
+            ui_frame.draw_panel(left, bottom, right, top, selected=chosen, fill=fill)
 
             center_x = (left + right) / 2
             draw_text(center_x, top - 50, skill.name, 28, ACCENT if chosen else TEXT, bold=True, align="center")
-            arena.set_draw_rgb(*TEXT_DIM, 70)
-            arena.draw_line(left + 40, top - 88, right - 40, top - 88)
+            ui_frame.draw_divider(center_x, top - 88, (right - left) / 2 - 36,
+                                  ui_frame.BORDER_SELECTED_RGB if chosen else ui_frame.BORDER_RGB, 200)
             for line_index, line in enumerate(skill.description.split("\n")):
                 draw_text(center_x, top - 125 - line_index * 30, line, 19, TEXT if chosen else TEXT_DIM, align="center")
