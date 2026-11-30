@@ -56,9 +56,18 @@ close the game. Boss 1 has two phases with slam, charge, shockwave, missile, and
 double-slam patterns. Push the shared gauge to the left to clear each phase.
 
 The game opens on a title screen; press any key to start. After a boss is
-defeated you run a 20-second chase to the next room: same controls, attacks do
-nothing, and boss patterns flow in from behind (losing all health restarts only
-the chase). Then a results screen shows the fight time, hits taken, and remaining
+defeated you seal it in a chain rite (`seal_rite_scene.py`, it replaced the old
+chase): the boss kneels in the middle, keeping the parts you broke, and a marker
+sweeps back and forth along a bar under it. Press `Space` (or an attack button)
+while the marker is inside the highlighted zone to wrap one more chain around the
+boss; moving, dodging, and lane switching are disabled. There are five rounds,
+each with a narrower zone and a faster marker (22% / 1.0x down to 8% / 2.0x), and
+the boss resists harder each round (it shakes more, its core glows brighter, the
+marker speed wavers by 15% from round 4, and the screen trembles in round 5). A
+miss makes the boss thrash and shake one chain loose, and you retry that round;
+three misses end the rite with whatever is wrapped. Wraps give the next fight a
+head start on the gauge: 0-1 none, 2-3 +8, 4 +15, 5 +25 (full seal). The result
+shows for 1.5 s. Then a results screen shows the fight time, hits taken, and remaining
 health, then offers three skills: pick one with the left/right arrows (or the
 mouse) and press `Enter` to start the next fight. Owned skills are listed under
 the health pips and apply to every later fight (including all three phases of
@@ -93,6 +102,6 @@ are the solo final boss fight (its own phases 1 and 2). The old two-on-one scene
 (`reseal_scene.py`) is kept but no longer used.
 
 Debug: `F8`/`F9` break the left/right arm, `F10` cycles bosses 1 → 2 → 3,
-`F11` skips the current fight or chase (in final phase 1 it starts the
+`F11` skips the current fight or seal rite (in final phase 1 it starts the
 absorption), `F12` jumps to the final boss fight, and
 `K` turns all skills on or off (the `F1` panel shows the resulting values).
