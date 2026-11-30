@@ -21,6 +21,7 @@ def draw_dim_arena(time, dim_alpha=170, sway=60.0):
     arena.draw_room(with_floor=False)
     arena.draw_pillars(with_floor=False)
     arena.draw_back_fog()
+    arena.set_room_mood(1)  # 타이틀·보스 사이 화면은 원래 색
     arena.draw_boss_backlight(0.0)
     arena.draw_pedestal()
     arena.draw_lane("platform_1", "front_lane", "front_edge", 8)

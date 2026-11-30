@@ -681,6 +681,32 @@ BOSS_AWAKENED_BACKLIGHT = ((200, 34, 44), 140)
 BOSS_BACKLIGHT_HALF_WIDTH = 330
 BOSS_BACKLIGHT_BOTTOM_Y = 190
 
+# 방 분위기: 보스가 진행될수록(1 → 2 → 3) 방이 어둡고 붉어진다.
+#   벽·기둥·안개를 다 그린 뒤 보스 역광보다 먼저 이 색을 반투명으로 덮는다 (draw_room_mood) —
+#   밝던 벽은 어두워지고 전체가 붉은 쪽으로 기운다. 보스 1은 원래 색(덮지 않음)
+#   보스 2: 알파 80 — 벽 윤곽은 아직 읽히고 붉은 기가 감돈다
+#   보스 3: 알파 140, 더 검붉게 — 벽이 거의 어둠에 묻히고 보스·역광만 떠 있다
+ROOM_MOOD = {2: ((46, 6, 10), 80), 3: ((34, 2, 6), 140)}
+# 평시 역광도 보스마다 붉게. 각성 역광(BOSS_AWAKENED_BACKLIGHT)은 그대로라 각성은 여전히 더 밝고 붉다
+CALM_BACKLIGHT = {2: ((112, 52, 66), 60), 3: ((140, 38, 50), 72)}
+# 지금 그리는 화면의 분위기 보스 번호 (장면이 그리기 전에 정한다). 타이틀·보스 사이 화면은 1
+room_mood_id = 1
+
+
+def set_room_mood(boss_id):
+    global room_mood_id
+    room_mood_id = boss_id
+
+
+def draw_room_mood():
+    """배경 위에 분위기 색을 덮는다. 보스 1이면 아무것도 하지 않는다."""
+    mood = ROOM_MOOD.get(room_mood_id)
+    if mood is None:
+        return
+    rgb, alpha = mood
+    set_draw_rgb(*rgb, alpha)
+    draw_filled_rectangle(0, 0, WIDTH, HEIGHT)
+
 
 def draw_boss_backlight(awakened=0.0, world_x=0.0):
     """보스보다 먼저 그리는 뒷벽 역광 패널 + 머리 뒤 발광. awakened: 0~1 전환 진행도.
@@ -688,7 +714,7 @@ def draw_boss_backlight(awakened=0.0, world_x=0.0):
     world_x: 보스 자리(월드 x). 단독 전투는 가운데(0), 재봉인 구간은 보스마다 하나씩.
     """
     (calm_rgb, calm_alpha), (awake_rgb, awake_alpha) = (
-        BOSS_BACKLIGHT,
+        CALM_BACKLIGHT.get(room_mood_id, BOSS_BACKLIGHT),
         BOSS_AWAKENED_BACKLIGHT,
     )
     t = max(0.0, min(float(awakened), 1.0))
@@ -1457,6 +1483,8 @@ class ArenaScene:
         self.run_state = run_state
         # 1 = 보스 1, 2 = 보스 2 (핵이 장갑에 덮여 있다). 디버그 F10으로 바꿀 수 있다
         self.boss_id = boss_id
+        # 방 분위기(ROOM_MOOD)를 정하는 보스 번호. boss_id와 달리 최종 보스전의 보스 자리 바꾸기에도 그대로다
+        self.mood_boss_id = boss_id
         # 전투 기록 (InterludeScene에 넘긴다). 판정에는 쓰지 않는다
         self.battle_elapsed = 0.0
         self.hits_taken = 0
@@ -1687,6 +1715,7 @@ class ArenaScene:
 
     def switch_boss(self, boss_id):
         self.boss_id = boss_id
+        self.mood_boss_id = boss_id
         self.boss = BossController(boss_id)
         self.reset_player()
 
@@ -2578,6 +2607,8 @@ class ArenaScene:
         draw_room(with_floor=False)
         draw_pillars(with_floor=False)
         draw_back_fog()
+        set_room_mood(self.mood_boss_id)
+        draw_room_mood()
         self.draw_boss_backdrop()
         draw_pedestal()
         self.draw_boss()

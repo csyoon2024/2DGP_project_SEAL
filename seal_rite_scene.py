@@ -324,6 +324,8 @@ class SealRiteScene(ArenaScene):
         arena.draw_room(with_floor=False)
         arena.draw_pillars(with_floor=False)
         arena.draw_back_fog()
+        arena.set_room_mood(self.mood_boss_id)  # 방금 잡은 보스의 방 분위기 그대로
+        arena.draw_room_mood()
         arena.draw_boss_backlight(RESIST_EYE[self.resist_round()] * 0.8, 0.0)
         arena.draw_pedestal()
         self.draw_kneeling_boss()
