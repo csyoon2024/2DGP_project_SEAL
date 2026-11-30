@@ -12,7 +12,10 @@
 
 출력 (프로젝트 폴더):
   boss_body.png, boss_arm_l.png, boss_arm_r.png — 원본과 같은 칸 배치, 좌우 반전
-  boss_layers.json — 프레임별 레이어 경계 상자, 핵(붉은 빛) 위치, 발 위치 (칸 좌표, 반전 후)
+  boss_layers.json — 프레임별 레이어 경계 상자, 핵(붉은 빛) 위치, 발 위치, 몸통 반폭 (칸 좌표, 반전 후)
+    torso_half: 대기 프레임(0)에서 핵 높이 가로줄의 몸통 반폭 — 핵에서 좌우로 이어진 불투명 구간.
+      몸통 레이어 상자는 보스 2의 어깨 마디처럼 팔로 보이는 부분까지 들어가 넓다. 장면은 이 반폭을
+      판정용 몸통 반폭에 맞춰 스프라이트 배율을 정한다 (몸통이 그려진 곳 = 핵 구역)
 
 보스 2(boss2_normal.png, 같은 6×6칸 배치의 대기 동작): 몸통 + 떠 있는 덩어리 네 개
 (위쪽 큰 주먹 둘, 아래쪽 작은 집게 둘).
@@ -207,6 +210,19 @@ def main(kind="boss1"):
     bottoms = [f["boxes"]["body"][3] for f in meta["frames"]]
     centers = [(f["boxes"]["body"][0] + f["boxes"]["body"][2]) / 2 for f in meta["frames"]]
     meta["foot"] = [sum(centers) / len(centers), max(bottoms)]
+    body = layers["body"]
+    core_x, core_y = (round(v) for v in meta["frames"][0]["core"])
+    row = core_y * pitch  # 0번 칸(왼쪽 위)의 핵 높이 줄
+
+    def solid(x):
+        return 0 <= x < CELL_W and body[row + x * 4 + 3] > ALPHA_MIN
+
+    left = right = core_x
+    while solid(left - 1):
+        left -= 1
+    while solid(right + 1):
+        right += 1
+    meta["torso_half"] = (right - left) / 2
     with open(os.path.join(ROOT, f"{config['prefix']}_layers.json"), "w", encoding="utf-8") as fp:
         json.dump(meta, fp, indent=1)
     for name, buf in layers.items():
