@@ -108,7 +108,9 @@ Which part you hit depends on your logical x on the front platform, not on where
 the arm is drawn (arms swing far in some poses). The core zone is derived from
 the body's drawn half width (`BOSS_BODY_HALF_WIDTH` × boss scale ÷ logical px at
 the boss depth, about 96) plus a 6-unit margin, so it is 348–552; the arms take
-300–348 and 552–600. Once you aim at a part it stays aimed until you move 15
+300–348 and 552–600. Your attack reaches the boss anywhere from 270 to 630 (the
+zones plus `ATTACK_EDGE_MARGIN` 30), whichever way you are facing, since the boss
+stands deeper in the screen and you strike forward. Once you aim at a part it stays aimed until you move 15
 units past the boundary (`boss.AIM_HYSTERESIS`), and the aim marker and the hit
 use the same value. The aimed part glows with a full outline whatever its pose
 (arm = orange, core/armor = sky blue), and a marker of the same color sits under
