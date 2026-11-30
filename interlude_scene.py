@@ -74,12 +74,17 @@ class InterludeScene:
             # 최종 보스전은 3페이즈 — 1페이즈에 보스 1·2가 양옆에서 합류한다 (final_boss_scene.py)
             from final_boss_scene import FinalBossScene
 
-            self.scene_manager.change_scene(FinalBossScene(self.scene_manager, self.run_state))
+            self.start_battle(FinalBossScene(self.scene_manager, self.run_state))
             return
         # 다음 전투: 보스 1 → 보스 2 → 최종 보스(3페이즈)
-        self.scene_manager.change_scene(
-            ArenaScene(self.scene_manager, self.run_state, self.run_state.next_boss_id())
-        )
+        self.start_battle(ArenaScene(self.scene_manager, self.run_state, self.run_state.next_boss_id()))
+
+    def start_battle(self, scene):
+        """봉인 의식 보상을 시작 게이지에 반영하고 전투를 연다 (게이지는 0이 플레이어 승리 쪽)."""
+        bonus = self.run_state.take_gauge_bonus()
+        if bonus > 0:
+            scene.seal_gauge.set_debug_value(scene.seal_gauge.value - bonus)
+        self.scene_manager.change_scene(scene)
 
     # --- 배치 ---------------------------------------------------------------
     def card_rect(self, index):

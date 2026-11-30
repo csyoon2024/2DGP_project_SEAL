@@ -34,6 +34,11 @@ SKILL_CHOICE_COUNT = 3
 # 전투 순서. 마지막(최종) 보스를 잡으면 엔딩 화면으로 간다 (보스가 더 생기면 여기에 추가)
 BOSS_ORDER = (1, 2, 3)
 
+# 봉인 의식(SealRiteScene) 보상: 감은 사슬 겹 수 → 다음 전투 시작 게이지 보정 (게이지 칸 단위, 1.0 = 100).
+#   게이지는 0이 플레이어 승리 쪽이므로 다음 전투 시작값에서 이만큼 뺀다 (단독 전투 0.50 → 0.42 등).
+#   0~1겹은 보정 없음 — 한두 번 맞힌 것으로는 이득이 없고, 끝까지 조여야 크게 남는다
+SEAL_RITE_GAUGE_BONUS = {0: 0.0, 1: 0.0, 2: 0.08, 3: 0.08, 4: 0.15, 5: 0.25}
+
 
 # ---------------------------------------------------------------------------
 # 기술 효과 수치. 기본값은 각 모듈 상수(arena_scene / seal_gauge)에 있고, 여기는 기술을 끼웠을 때의 값
@@ -101,6 +106,8 @@ class RunState:
     # 보스별로 전투가 끝났을 때 부서져 있던 부위 이름 (boss_id → tuple).
     #   최종 보스전 1페이즈(FinalBossScene)에서 보스 1·2가 그 상태 그대로 다시 나온다
     broken_parts: dict = field(default_factory=dict)
+    # 봉인 의식이 남긴 다음 전투 시작 게이지 보정 (한 번 쓰면 0으로 돌아간다)
+    next_gauge_bonus: float = 0.0
 
     def skill_choices(self, rng=None):
         """아직 없는 기술 중 SKILL_CHOICE_COUNT개. 남은 게 모자라면 전체에서 뽑는다."""
@@ -121,6 +128,16 @@ class RunState:
     def record_battle(self, record):
         self.records.append(record)
         self.battles_cleared += 1
+
+    def record_seal_rite(self, wraps):
+        """봉인 의식 결과(감은 겹 수)를 다음 전투 보정으로 남긴다. 보정값을 돌려준다."""
+        self.next_gauge_bonus = SEAL_RITE_GAUGE_BONUS[max(0, min(wraps, 5))]
+        return self.next_gauge_bonus
+
+    def take_gauge_bonus(self):
+        """다음 전투가 시작될 때 한 번 꺼내 쓴다."""
+        bonus, self.next_gauge_bonus = self.next_gauge_bonus, 0.0
+        return bonus
 
     def record_broken_parts(self, boss_id, names):
         self.broken_parts[boss_id] = tuple(names)
